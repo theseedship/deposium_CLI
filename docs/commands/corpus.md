@@ -12,7 +12,11 @@ deposium corpus [command] [options]
 
 ### `stats`
 
-Get statistics about the corpus (document counts, entity counts, etc.).
+Count the documents of a space and check they are indexed. It works in the spaces
+shared with you too.
+
+JSON fields: `total_documents`, `indexed_documents`, `indexed_passages`,
+`connector_files` and `index_status`. A count the server did not measure is `null`.
 
 ```bash
 deposium corpus stats [options]
@@ -20,8 +24,7 @@ deposium corpus stats [options]
 
 **Options:**
 
-- `-t, --tenant <id>`: Tenant ID.
-- `-s, --space <id>`: Space ID.
+- `-s, --space <id>`: Space ID or name.
 - `-f, --format <type>`: Output format (`json`, `table`).
 
 ### `evaluate`

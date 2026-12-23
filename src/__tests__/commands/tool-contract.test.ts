@@ -31,7 +31,9 @@ vi.mock('../../utils/auth', () => ({
 }));
 
 vi.mock('../../utils/config', () => ({
-  getConfig: vi.fn().mockReturnValue({ defaultTenant: 't1', defaultSpace: 's1' }),
+  getConfig: vi
+    .fn()
+    .mockReturnValue({ defaultTenant: 't1', defaultSpace: '11111111-1111-4111-8111-111111111111' }),
   getBaseUrl: vi.fn().mockReturnValue('http://localhost:3003'),
   isInsecureMode: vi.fn().mockReturnValue(false),
 }));
@@ -155,7 +157,7 @@ describe('MCP tool contract — outbound payloads', () => {
     await corpusCommand.parseAsync(['node', 'test', 'evaluate', '--metric', 'faithfulness']);
     expectExactPayload('corpus_evaluate', {
       tenant_id: 't1',
-      space_id: 's1',
+      space_id: '11111111-1111-4111-8111-111111111111',
       metrics: ['faithfulness'],
     });
   });
@@ -164,7 +166,7 @@ describe('MCP tool contract — outbound payloads', () => {
     await corpusCommand.parseAsync(['node', 'test', 'improve', '--type', 'add_missing_topics']);
     expectExactPayload('corpus_improve', {
       tenant_id: 't1',
-      space_id: 's1',
+      space_id: '11111111-1111-4111-8111-111111111111',
       improvement_type: 'add_missing_topics',
       evaluation_results: {},
     });
@@ -182,7 +184,7 @@ describe('MCP tool contract — outbound payloads', () => {
     ]);
     expectExactPayload('corpus_monitor', {
       tenant_id: 't1',
-      space_id: 's1',
+      space_id: '11111111-1111-4111-8111-111111111111',
       action: 'start',
       alert_threshold: 0.6,
     });
@@ -203,7 +205,7 @@ describe('MCP tool contract — outbound payloads', () => {
     expect(tool).toBe('corpus_drift');
     const p = payload as Record<string, unknown>;
     expect(p.tenant_id).toBe('t1');
-    expect(p.space_id).toBe('s1');
+    expect(p.space_id).toBe('11111111-1111-4111-8111-111111111111');
     expect(p.sensitivity).toBe('high');
     // baseline_date is derived from `now` and thus non-deterministic to
     // the millisecond — assert shape + rough range instead.
@@ -217,32 +219,26 @@ describe('MCP tool contract — outbound payloads', () => {
   // search
   // ==========================================================================
 
-  it('search default — search_hub without use_fts/use_fuzzy (searchHubSchema)', async () => {
-    await searchCommand.parseAsync(['node', 'test', 'find things', '--silent']);
-    expectExactPayload('search_hub', {
-      tenant_id: 't1',
-      space_id: 's1',
-      query_text: 'find things',
-      use_vector_rel: true,
-      use_graph: false,
-      top_k: 10,
-    });
-  });
-
-  it('search --fts — routes to search_bm25_ranked (searchBm25RankedSchema)', async () => {
-    await searchCommand.parseAsync(['node', 'test', 'find things', '--fts', '--silent']);
-    expectExactPayload('search_bm25_ranked', {
-      tenant_id: 't1',
-      space_id: 's1',
+  it.each([
+    { flags: [], mode: 'hybrid' },
+    { flags: ['--vector'], mode: 'semantic' },
+    { flags: ['--fts'], mode: 'keyword' },
+  ])('search $flags — deposium_search in $mode mode', async ({ flags, mode }) => {
+    await searchCommand.parseAsync(['node', 'test', 'find things', ...flags, '--silent']);
+    // Commander keeps a flag set by an earlier parse of the same command object.
+    for (const flag of ['vector', 'fts']) searchCommand.setOptionValue(flag, undefined);
+    expectExactPayload('deposium_search', {
       query: 'find things',
-      top_k: 10,
+      spaces: ['11111111-1111-4111-8111-111111111111'],
+      limit: 10,
+      mode,
     });
   });
 });
 
 // Checked against the server schemas (deposium_MCPs) on 2026-12-23.
 describe('MCP tool contract — tools realigned in 1.10.0', () => {
-  const scope = { tenant_id: 't1', space_id: 's1' };
+  const scope = { tenant_id: 't1', space_id: '11111111-1111-4111-8111-111111111111' };
   const iso = expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/);
 
   beforeEach(() => {

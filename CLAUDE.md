@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/claude-code) when working 
 
 ## Project Overview
 
-Deposium CLI is an enterprise-grade command-line interface for the Deposium MCP (Model Context Protocol) API. It provides 24 operational commands for document search, knowledge graph operations, AI workflows, batch processing, dossier validation, and self-service management of spaces / documents / API keys.
+Deposium CLI is an enterprise-grade command-line interface for the Deposium MCP (Model Context Protocol) API. It provides 26 operational commands for document search, knowledge graph operations, AI workflows, batch processing, dossier validation, and self-service management of spaces / documents / API keys.
 
 **Package:** `@deposium/cli` (current version: `package.json`)
 **Runtime:** Node.js 22.13+ (22.x) or 24+; Bun 1.0+
@@ -42,9 +42,11 @@ src/
 ├── interactive.ts         # Interactive prompts
 ├── client/
 │   └── mcp-client.ts      # MCP API client with retry logic + SSE streaming
-├── commands/              # Command implementations (24 commands)
+├── commands/              # Command implementations (26 commands)
 │   ├── auth.ts            # Authentication (login/logout)
 │   ├── config.ts          # Configuration management
+│   ├── ask.ts             # One question, one answer (text or JSON)
+│   ├── call.ts            # Any MCP tool, plain JSON
 │   ├── search.ts          # Multi-mode search
 │   ├── graph.ts           # Knowledge graph operations
 │   ├── temporal-assertion.ts # LOT 10 oracle: offline verify of temporal-assertion/v1 fixtures
@@ -52,7 +54,8 @@ src/
 ├── utils/
 │   ├── auth.ts            # Token management
 │   ├── config.ts          # Encrypted config + credentials store
-│   ├── command-helpers.ts # initializeCommand, withErrorHandling, resolveTenantSpace
+│   ├── command-helpers.ts # initializeCommand, withErrorHandling, resolveSpace (ID or name)
+│   ├── document-tools.ts  # Search and stats through the `deposium_*` tools
 │   ├── chat-history.ts    # In-session conversation history (chat + compound)
 │   ├── formatter.ts       # Output formatting (table/json/markdown)
 │   └── errors.ts          # Error type guards
@@ -80,6 +83,7 @@ export const myCommand = new Command('my-command').action(
 
 ### Error Handling
 
+- Prefer the `deposium_*` tools: the internal ones (`search_hub`, `corpus_stats`, `graph_*`) do not read spaces shared with the caller
 - Use `withErrorHandling()` wrapper for all command actions
 - MCPClient has built-in retry logic with exponential backoff
 - Errors are sanitized before display (no stack traces in production)

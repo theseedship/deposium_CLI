@@ -16,7 +16,9 @@ vi.mock('../../utils/auth', () => ({
 }));
 
 vi.mock('../../utils/config', () => ({
-  getConfig: vi.fn().mockReturnValue({ defaultTenant: 't1', defaultSpace: 's1' }),
+  getConfig: vi
+    .fn()
+    .mockReturnValue({ defaultTenant: 't1', defaultSpace: '11111111-1111-4111-8111-111111111111' }),
   getBaseUrl: vi.fn().mockReturnValue('http://localhost:3003'),
   isInsecureMode: vi.fn().mockReturnValue(false),
 }));
@@ -63,7 +65,12 @@ describe('graph command', () => {
     await graphCommand.parseAsync(['node', 'test', 'search', 'Person']);
     expect(mockCallTool).toHaveBeenCalledWith(
       'graph_search',
-      { tenant_id: 't1', space_id: 's1', pattern: 'Person', limit: 50 },
+      {
+        tenant_id: 't1',
+        space_id: '11111111-1111-4111-8111-111111111111',
+        pattern: 'Person',
+        limit: 50,
+      },
       expect.any(Object)
     );
   });

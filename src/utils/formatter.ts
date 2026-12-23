@@ -7,7 +7,8 @@ import { markedTerminal } from 'marked-terminal';
 import { terminalData, terminalText } from './terminal-text';
 import boxen from 'boxen';
 import gradient from 'gradient-string';
-import { decodeMcpContent } from './mcp-content';
+import { decodeMcpContent, toolAnswer } from './mcp-content';
+import { formatRows, tableStyle, truncate } from './table';
 
 /** Text block from compound AI response */
 interface TextBlock {
@@ -33,22 +34,29 @@ function renderMarkdownText(input: string): string {
   return renderer.parse(terminalText(input), { async: false });
 }
 
-export function formatOutput(data: unknown, format: string = 'table'): void {
+/**
+ * Print a result. JSON is the data alone, ready for a script; `raw` keeps the MCP
+ * envelope around it, for callers that need its resources.
+ */
+export function formatOutput(
+  data: unknown,
+  format: string = 'table',
+  options: { raw?: boolean } = {}
+): void {
   if (format.toLowerCase() === 'json') {
-    formatJSON(data); // Explicit technical output retains the original response.
+    console.log(JSON.stringify(options.raw ? data : toolAnswer(data), null, 2));
     return;
   }
   const decoded = terminalData(decodeMcpContent(data));
-  let searchRendered = false;
+  let structured = false;
   for (const value of decoded.values) {
-    if (printSearchResult(value)) {
-      searchRendered = true;
-      continue;
-    }
+    structured ||= typeof value === 'object' && value !== null;
+    if (printSearchResult(value)) continue;
     if (format.toLowerCase() === 'markdown') formatMarkdown(value);
     else formatTable(value);
   }
-  if (searchRendered) return;
+  // A dashboard attached to data that was just printed adds nothing in a terminal.
+  if (structured) return;
   for (const resource of new Map(
     decoded.resources.map((resource) => [resource.uri, resource])
   ).values()) {
@@ -60,10 +68,6 @@ export function formatOutput(data: unknown, format: string = 'table'): void {
       )
     );
   }
-}
-
-function formatJSON(data: unknown): void {
-  console.log(JSON.stringify(data, null, 2));
 }
 
 function formatTable(data: unknown): void {
@@ -78,6 +82,10 @@ function formatTable(data: unknown): void {
       total_relations: 'Relations',
       total_clusters: 'Clusters',
       has_embeddings: 'Has embedding vectors',
+      indexed_documents: 'Indexed documents',
+      indexed_passages: 'Indexed passages',
+      connector_files: 'Connector files',
+      index_status: 'Index status',
     };
     data = Object.fromEntries(
       Object.entries(data).map(([key, value]) => [labels[key] ? tr(labels[key]) : key, value])
@@ -90,40 +98,19 @@ function formatTable(data: unknown): void {
       return;
     }
 
-    // Create table with first object's keys as headers
-    const headers = Object.keys(data[0] ?? {});
-    const table = new Table({
-      head: headers.map((h) => chalk.cyan(h)),
-      style: {
-        head: [],
-        border: ['grey'],
-      },
-      wordWrap: true,
-      wrapOnWordBoundary: true,
-      colWidths: headers.map(() => 30),
-    });
-
-    // Add rows
-    data.forEach((row: Record<string, unknown>) => {
-      table.push(headers.map((h) => truncate(String(row[h] ?? ''), 100)));
-    });
-
-    console.log('\n' + table.toString() + '\n');
-    console.log(chalk.gray(tr('Found {0} result(s)\n', data.length)));
+    formatRows(data);
   } else if (data && typeof data === 'object') {
     // Single object - show as key-value pairs
     const width = Math.max(24, Math.min(120, process.stdout.columns ?? 80));
     const keyWidth = Math.max(8, Math.min(24, Math.floor(width * 0.3)));
     const table = new Table({
       colWidths: [keyWidth, width - keyWidth - 3],
-      style: {
-        head: [],
-        border: ['grey'],
-      },
+      style: tableStyle(),
       wordWrap: true,
     });
 
     Object.entries(data as Record<string, unknown>).forEach(([key, value]) => {
+      if (value === null || value === undefined || value === '') return;
       table.push({
         [chalk.cyan(truncate(terminalText(key), 80))]: truncate(
           terminalText(typeof value === 'object' ? JSON.stringify(value) : String(value)),
@@ -239,11 +226,6 @@ function formatCompoundAIObject(result: CompoundAIResult): void {
     console.log(tr('Server duration (reported): {0} ms', result.execution_time_ms));
   // Confidence and reasoning remain in explicit JSON. Neither is a verified
   // quality score, and raw reasoning is not a useful default user result.
-}
-
-function truncate(str: string, maxLength: number): string {
-  if (str.length <= maxLength) return str;
-  return str.substring(0, maxLength - 3) + '...';
 }
 
 // ============================================================================

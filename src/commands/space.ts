@@ -1,7 +1,25 @@
 import { Command } from 'commander';
 import chalk from 'chalk';
 import { formatOutput } from '../utils/formatter';
-import { initializeCommand, withErrorHandling, runMcpTool } from '../utils/command-helpers';
+import {
+  getErrorMessage,
+  initializeCommand,
+  withErrorHandling,
+  runMcpTool,
+} from '../utils/command-helpers';
+import { findSpace } from '../utils/space-ref';
+import { tr } from '../utils/i18n';
+import type { MCPSpace } from '../client/types';
+
+/** The fields people read; `--format json` keeps them all. */
+function spaceRow(space: MCPSpace): Record<string, unknown> {
+  return {
+    [tr('Name')]: space.name,
+    [tr('Files')]: space.fileCount,
+    [tr('Role')]: space.userRole,
+    ID: space.id,
+  };
+}
 
 export const spaceCommand = new Command('space').description(
   'Manage workspaces (list, show, create)'
@@ -36,7 +54,7 @@ spaceCommand
         console.log(chalk.gray(`Found ${spaces.length} space${spaces.length > 1 ? 's' : ''}\n`));
       }
 
-      formatOutput(spaces, options.format);
+      formatOutput(format === 'json' ? spaces : spaces.map(spaceRow), format);
     })
   );
 
@@ -44,38 +62,37 @@ spaceCommand
 spaceCommand
   .command('show')
   .alias('info')
-  .description('Show details of a specific space by ID')
-  .argument('<id>', 'Space ID (UUID)')
+  .description('Show details of a specific space')
+  .argument('<space>', 'Space ID or name')
   .option('-f, --format <type>', 'Output format (json|table|markdown)', 'table')
   .option('--silent', 'Suppress progress messages')
   .action(
-    withErrorHandling(async (id: string, options) => {
+    withErrorHandling(async (reference: string, options) => {
       const format = options.format.toLowerCase();
       const progress = !options.silent && format !== 'json';
       const { client } = await initializeCommand({ machineReadable: format === 'json' });
 
       if (progress) {
-        console.log(chalk.bold(`\n📂 Fetching space ${chalk.cyan(id)}...\n`));
+        console.log(chalk.bold(`\n📂 Fetching space ${chalk.cyan(reference)}...\n`));
       }
 
       // Server doesn't expose GET /api/spaces/:id, so we filter the list.
-      // For richer details (file count, aggregations), use `corpus stats --space <id>`.
       const spaces = await client.listSpaces();
-      const space = spaces.find((s) => s.id === id);
-
-      if (!space) {
-        console.error(chalk.red(`\n❌ Space not found: ${id}`));
+      let space: MCPSpace;
+      try {
+        space = findSpace(spaces, reference);
+      } catch (error) {
         if (format === 'json')
-          formatOutput(
-            { error: 'SPACE_NOT_FOUND', message: 'Space not found or inaccessible.' },
-            'json'
-          );
-        else console.error(chalk.gray('Run `deposium space list` to see available spaces.\n'));
-        process.exit(1);
-        return;
+          formatOutput({ error: 'SPACE_NOT_FOUND', message: getErrorMessage(error) }, 'json');
+        throw error;
       }
-
-      formatOutput(space, options.format);
+      const summary = {
+        ...spaceRow(space),
+        [tr('Description')]: space.description,
+        [tr('Owner')]: space.ownerName,
+        [tr('Created')]: space.createdAt?.slice(0, 10),
+      };
+      formatOutput(format === 'json' ? space : summary, format);
     })
   );
 

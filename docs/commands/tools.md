@@ -17,6 +17,8 @@ deposium tools [options]
 - `--show <name>`: Show the complete description and top-level input parameters of one exact tool name (CLI 1.7.1+).
 - `--json`: Output the full list as raw JSON, or one complete entry when combined with `--show`.
 
+To run a tool, see [`call`](call.md).
+
 ## Read an individual tool (CLI 1.7.1+)
 
 ```bash

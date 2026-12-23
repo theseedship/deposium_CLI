@@ -2,7 +2,8 @@
 
 # Search Command
 
-The `search` command performs document search using vector (semantic) and full-text (BM25) strategies.
+The `search` command finds passages in the documents of a space, including a space
+shared with you. For an answer written from those passages, use [`ask`](ask.md).
 
 ## Usage
 
@@ -12,13 +13,10 @@ deposium search <query> [options]
 
 ## Options
 
-- `-t, --tenant <id>`: Optional tenant override (default: from config, otherwise resolved by the server from your authenticated key). No `default` placeholder is sent. An explicit override remains subject to server authorization.
-- `-s, --space <id>`: Space ID (default: from config). One is required; use `deposium space list` to discover IDs.
+- `-s, --space <id>`: Space ID or name (default: your saved default space). One is required.
 - `-k, --top-k <number>`: Number of results (default: 10).
-- `--vector`: Use vector search (semantic).
-- `--fts`: Use full-text search (BM25 relevance-ranked, via `search_bm25_ranked`).
-- `--fuzzy`: Not yet supported — prints a warning and falls back to vector search.
-- `--graph`: Include graph traversal in search.
+- `--vector`: Search by meaning only.
+- `--fts`: Search by keywords only. Without either flag, the search combines both.
 - `-f, --format <type>`: Output format: `json`, `table`, or `markdown` (default: `table`).
 - `--silent`: Suppress progress messages.
 
@@ -31,15 +29,12 @@ authentication is needed, run `deposium auth login` separately, then retry.
 ## Examples
 
 ```bash
-# Basic search
-deposium search "machine learning" --space YOUR_SPACE_ID
+# By meaning and keywords
+deposium search "machine learning" --space Research
 
-# Semantic search with filters
-deposium search "deep neural networks" --vector --space YOUR_SPACE_ID --top-k=20
+# By meaning only
+deposium search "deep neural networks" --vector --space Research --top-k 20
 
-# Full-text (BM25 relevance-ranked) search
-deposium search "neural network training" --fts --space YOUR_SPACE_ID
-
-# --fuzzy is not yet supported; it warns and falls back to vector search
-deposium search "machine learning" --fuzzy --space YOUR_SPACE_ID
+# By keywords only
+deposium search "neural network training" --fts --space Research
 ```

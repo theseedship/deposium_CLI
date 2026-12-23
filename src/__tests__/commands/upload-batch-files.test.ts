@@ -6,7 +6,10 @@ import { afterEach, expect, it, vi } from 'vitest';
 const upload = vi.hoisted(() => vi.fn());
 vi.mock('../../utils/command-helpers', () => ({
   initializeCommand: async () => ({
-    client: { uploadBatch: upload },
+    client: {
+      uploadBatch: upload,
+      listSpaces: async () => [{ id: '11111111-1111-4111-8111-111111111111', name: 'Contracts' }],
+    },
     baseUrl: 'https://example.invalid',
   }),
   withErrorHandling: (action: (...args: unknown[]) => Promise<void>) => action,
@@ -43,7 +46,7 @@ it('recursively matches real PDF files, including paths with spaces, and exclude
   vi.spyOn(console, 'log').mockImplementation(() => {});
   const pattern = `${fixture.split(path.sep).join('/')}/**/*.pdf`;
 
-  await uploadBatchCommand.parseAsync(['node', 'test', pattern, '--space-id', 'fixture-space']);
+  await uploadBatchCommand.parseAsync(['node', 'test', pattern, '--space', 'Contracts']);
 
   expect(upload).toHaveBeenCalledTimes(1);
   const files = upload.mock.calls[0]?.[0] as Array<{
@@ -54,7 +57,9 @@ it('recursively matches real PDF files, including paths with spaces, and exclude
   expect(files.map((file) => file.path).sort()).toEqual([first, second].sort());
   expect(files.every((file) => path.isAbsolute(file.path))).toBe(true);
   expect(files.every((file) => file.mimeType === 'application/pdf')).toBe(true);
-  expect(upload.mock.calls[0]?.[1]).toMatchObject({ spaceId: 'fixture-space' });
+  expect(upload.mock.calls[0]?.[1]).toMatchObject({
+    spaceId: '11111111-1111-4111-8111-111111111111',
+  });
 });
 
 it.skipIf(process.platform === 'win32')(
@@ -74,7 +79,7 @@ it.skipIf(process.platform === 'win32')(
     vi.spyOn(console, 'log').mockImplementation(() => {});
     const sent = async (pattern: string) => {
       upload.mockClear();
-      const args = ['node', 'test', pattern, '--space-id', 's'];
+      const args = ['node', 'test', pattern, '--space-id', '11111111-1111-4111-8111-111111111111'];
       await uploadBatchCommand.parseAsync(args).catch(() => {});
       const files = (upload.mock.calls[0]?.[0] ?? []) as Array<{ name: string }>;
       return files.map((file) => file.name).sort();

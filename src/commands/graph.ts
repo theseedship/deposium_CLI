@@ -4,7 +4,7 @@ import { formatOutput, safeParseJSON } from '../utils/formatter';
 import {
   initializeCommand,
   withErrorHandling,
-  resolveTenantSpace,
+  resolveSpace,
   runMcpTool,
 } from '../utils/command-helpers';
 import { parseIntOrThrow } from '../utils/parsers';
@@ -16,13 +16,13 @@ export const graphCommand = new Command('graph')
       .description('Search entities by pattern in graph')
       .argument('<pattern>', 'Entity search pattern')
       .option('-t, --tenant <id>', 'Tenant ID')
-      .option('-s, --space <id>', 'Space ID')
+      .option('-s, --space <id>', 'Space ID or name')
       .option('--limit <number>', 'Max results', '50')
       .option('-f, --format <type>', 'Output format (json|table)', 'table')
       .action(
         withErrorHandling(async (pattern: string, options) => {
           const { config, client } = await initializeCommand();
-          const { tenantId, spaceId } = resolveTenantSpace(options, config);
+          const { tenantId, spaceId } = await resolveSpace(client, options, config);
 
           console.log(chalk.bold('\n🔍 Searching graph...\n'));
 
@@ -47,13 +47,13 @@ export const graphCommand = new Command('graph')
       .description('Centrality, community or importance of a node')
       .argument('<node-id>', 'Node ID')
       .option('-t, --tenant <id>', 'Tenant ID')
-      .option('-s, --space <id>', 'Space ID')
+      .option('-s, --space <id>', 'Space ID or name')
       .option('--type <type>', 'Analysis type (centrality|community|importance)', 'centrality')
       .option('-f, --format <type>', 'Output format (json|table)', 'table')
       .action(
         withErrorHandling(async (nodeId: string, options) => {
           const { config, client } = await initializeCommand();
-          const { tenantId, spaceId } = resolveTenantSpace(options, config);
+          const { tenantId, spaceId } = await resolveSpace(client, options, config);
 
           console.log(chalk.bold('\n🔗 Analyzing Graph...\n'));
 
@@ -79,12 +79,12 @@ export const graphCommand = new Command('graph')
       .argument('<from>', 'Source entity ID')
       .argument('<to>', 'Target entity ID')
       .option('-t, --tenant <id>', 'Tenant ID')
-      .option('-s, --space <id>', 'Space ID')
+      .option('-s, --space <id>', 'Space ID or name')
       .option('-f, --format <type>', 'Output format (json|table)', 'table')
       .action(
         withErrorHandling(async (from: string, to: string, options) => {
           const { config, client } = await initializeCommand();
-          const { tenantId, spaceId } = resolveTenantSpace(options, config);
+          const { tenantId, spaceId } = await resolveSpace(client, options, config);
 
           console.log(chalk.bold(`\n🛤️  Finding path: ${from} → ${to}...\n`));
 
@@ -108,7 +108,7 @@ export const graphCommand = new Command('graph')
     new Command('multihop')
       .description('Multi-hop queries with Kleene+ patterns')
       .option('-t, --tenant <id>', 'Tenant ID')
-      .option('-s, --space <id>', 'Space ID')
+      .option('-s, --space <id>', 'Space ID or name')
       .option('--source-pattern <pattern>', 'Source entity pattern')
       .option('--target-pattern <pattern>', 'Target entity pattern')
       .option('--min-hops <number>', 'Minimum hops', '1')
@@ -119,7 +119,7 @@ export const graphCommand = new Command('graph')
       .action(
         withErrorHandling(async (options) => {
           const { config, client } = await initializeCommand();
-          const { tenantId, spaceId } = resolveTenantSpace(options, config);
+          const { tenantId, spaceId } = await resolveSpace(client, options, config);
 
           console.log(chalk.bold('\n🔀 Executing multi-hop query...\n'));
 
@@ -153,7 +153,7 @@ export const graphCommand = new Command('graph')
       .argument('<from>', 'Source node ID')
       .argument('<to>', 'Target node ID')
       .option('-t, --tenant <id>', 'Tenant ID')
-      .option('-s, --space <id>', 'Space ID')
+      .option('-s, --space <id>', 'Space ID or name')
       .option('--min-hops <number>', 'Minimum hops', '1')
       .option('--max-hops <number>', 'Maximum hops', '10')
       .option('--avoid-cycles', 'Avoid cycles in paths')
@@ -161,7 +161,7 @@ export const graphCommand = new Command('graph')
       .action(
         withErrorHandling(async (from: string, to: string, options) => {
           const { config, client } = await initializeCommand();
-          const { tenantId, spaceId } = resolveTenantSpace(options, config);
+          const { tenantId, spaceId } = await resolveSpace(client, options, config);
 
           console.log(chalk.bold(`\n🔗 Finding variable paths: ${from} → ${to}...\n`));
 
@@ -189,14 +189,14 @@ export const graphCommand = new Command('graph')
       .description('K-hop neighborhood analysis')
       .argument('<nodeId>', 'Central node ID')
       .option('-t, --tenant <id>', 'Tenant ID')
-      .option('-s, --space <id>', 'Space ID')
+      .option('-s, --space <id>', 'Space ID or name')
       .option('-k, --hops <number>', 'Number of hops', '3')
       .option('--include-properties', 'Include node properties')
       .option('-f, --format <type>', 'Output format (json|table)', 'table')
       .action(
         withErrorHandling(async (nodeId: string, options) => {
           const { config, client } = await initializeCommand();
-          const { tenantId, spaceId } = resolveTenantSpace(options, config);
+          const { tenantId, spaceId } = await resolveSpace(client, options, config);
 
           console.log(chalk.bold(`\n🎯 Analyzing ${options.hops}-hop neighborhood...\n`));
 
@@ -221,13 +221,13 @@ export const graphCommand = new Command('graph')
     new Command('components')
       .description('Find strongly connected components')
       .option('-t, --tenant <id>', 'Tenant ID')
-      .option('-s, --space <id>', 'Space ID')
+      .option('-s, --space <id>', 'Space ID or name')
       .option('--min-size <number>', 'Minimum component size', '2')
       .option('-f, --format <type>', 'Output format (json|table)', 'table')
       .action(
         withErrorHandling(async (options) => {
           const { config, client } = await initializeCommand();
-          const { tenantId, spaceId } = resolveTenantSpace(options, config);
+          const { tenantId, spaceId } = await resolveSpace(client, options, config);
 
           console.log(chalk.bold('\n🧩 Finding Components...\n'));
 

@@ -11,7 +11,9 @@ import { MCPClient, MCPClientOptions } from '../client/mcp-client';
 import { getConfig, getBaseUrl, isInsecureMode, DeposiumConfig } from './config';
 import { ensureAuthenticated } from './auth';
 import { getErrorMessage as _getErrorMessage } from './errors';
+import { spaceIdOf } from './space-ref';
 import { terminalData } from './terminal-text';
+import { isPartialAnswer } from './mcp-content';
 
 /**
  * Re-export of the error-message extractor — many command modules need
@@ -77,11 +79,23 @@ export function resolveTenantSpace(
   const spaceId = (options.space ?? config.defaultSpace)?.trim();
   if (!spaceId?.trim() || spaceId === 'default') {
     throw new Error(
-      tr('Choose a space with --space <id> or configure default-space. Use deposium space list.')
+      tr(
+        'Choose a space with --space <name or ID>, or save one with deposium settings space <name>.'
+      )
     );
   }
   const tenantId = options.tenant ?? config.defaultTenant;
   return { tenantId: tenantId === 'default' ? undefined : tenantId, spaceId };
+}
+
+/** Same as {@link resolveTenantSpace}, and accepts the name of a space. */
+export async function resolveSpace(
+  client: Pick<MCPClient, 'listSpaces'>,
+  options: { tenant?: string; space?: string },
+  config: DeposiumConfig
+): Promise<{ tenantId: string | undefined; spaceId: string }> {
+  const { tenantId, spaceId } = resolveTenantSpace(options, config);
+  return { tenantId, spaceId: await spaceIdOf(client, spaceId) };
 }
 
 /**
@@ -219,7 +233,14 @@ export async function runMcpTool<T = unknown>(
     console.error(chalk.red(tr('\n❌ {0} failed:', opts.label)), terminalData(result.content));
     process.exit(1);
   }
+  warnIfPartial(result.content);
   return result.content as T;
+}
+
+/** On stderr, so that it never mixes with JSON output. */
+export function warnIfPartial(content: unknown): void {
+  if (isPartialAnswer(content))
+    console.error(chalk.yellow(tr('⚠️  Partial result: the server could not read every source.')));
 }
 
 /** Keep banners and spinners out of machine-readable JSON and explicit silent output. */

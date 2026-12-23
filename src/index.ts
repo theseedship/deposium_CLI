@@ -16,6 +16,9 @@
 
 export { MCPClient } from './client/mcp-client';
 
+// The data inside a tool result, without the MCP envelope.
+export { toolAnswer } from './utils/mcp-content';
+
 // Auth errors — switch on `errorCode` for stable handling.
 export { MCPAuthError } from './client/auth-error';
 export type { MCPAuthErrorCode } from './client/auth-error';

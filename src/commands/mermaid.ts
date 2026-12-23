@@ -5,7 +5,7 @@ import {
   commandProgress,
   initializeCommand,
   withErrorHandling,
-  resolveTenantSpace,
+  resolveSpace,
   runMcpTool,
 } from '../utils/command-helpers';
 import { parseIntOrThrow, parseOptionalInt } from '../utils/parsers';
@@ -19,7 +19,7 @@ mermaidCommand
   .command('parse')
   .description('Extract Mermaid diagrams from documents')
   .option('-t, --tenant <id>', 'Tenant ID')
-  .option('-s, --space <id>', 'Space ID')
+  .option('-s, --space <id>', 'Space ID or name')
   .option('--doc-id <id>', 'Specific document ID to parse')
   .option('-f, --format <type>', 'Output format (json|table|markdown)', 'markdown')
   .option('--silent', 'Suppress progress messages')
@@ -28,7 +28,7 @@ mermaidCommand
       const { config, client } = await initializeCommand({
         machineReadable: options.format?.toLowerCase() === 'json',
       });
-      const { tenantId, spaceId } = resolveTenantSpace(options, config);
+      const { tenantId, spaceId } = await resolveSpace(client, options, config);
 
       if (commandProgress(options)) console.log(chalk.bold('\n🔍 Parsing Mermaid diagrams...\n'));
 
@@ -87,7 +87,7 @@ mermaidCommand
   .description('Query documents by diagram content')
   .argument('<query>', 'Query text to search in diagrams')
   .option('-t, --tenant <id>', 'Tenant ID')
-  .option('-s, --space <id>', 'Space ID')
+  .option('-s, --space <id>', 'Space ID or name')
   .option('--diagram-type <type>', 'Filter by diagram type')
   .option('-k, --top-k <number>', 'Number of results', '10')
   .option('-f, --format <type>', 'Output format (json|table|markdown)', 'table')
@@ -97,7 +97,7 @@ mermaidCommand
       const { config, client } = await initializeCommand({
         machineReadable: options.format?.toLowerCase() === 'json',
       });
-      const { tenantId, spaceId } = resolveTenantSpace(options, config);
+      const { tenantId, spaceId } = await resolveSpace(client, options, config);
 
       if (commandProgress(options)) console.log(chalk.bold('\n🔎 Querying diagrams...\n'));
 

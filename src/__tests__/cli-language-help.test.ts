@@ -20,11 +20,11 @@ test('French help retains command tokens, options and defaults; JSON retains ori
   );
   const search = root
     .command('search')
-    .description('Search documents using DuckDB VSS, FTS, or fuzzy matching')
+    .description('Search the documents of a space')
     .option('--format <type>', 'Output format (json|table|markdown)', 'table');
   configureLanguageHelp(root);
   const help = search.helpInformation();
-  expect(help).toContain('Rechercher des documents');
+  expect(help).toContain("Rechercher dans les documents d'un espace");
   expect(help).toContain('défaut : "table"');
   expect(help).toContain('--lang <language>');
   expect(help).toContain('json|table|markdown');

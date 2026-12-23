@@ -19,9 +19,8 @@ test.each(['analyze', 'research'])(
   'compound %s JSON is parseable and does not start a spinner',
   async (operation) => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
-    const content = [
-      { type: 'text', text: JSON.stringify({ success: true, answer: 'Fixture answer' }) },
-    ];
+    const answer = { success: true, answer: 'Fixture answer' };
+    const content = [{ type: 'text', text: JSON.stringify(answer) }];
     client.callTool.mockResolvedValue({ content, isError: false });
     await compoundCommand.parseAsync([
       'node',
@@ -31,7 +30,7 @@ test.each(['analyze', 'research'])(
       '--format',
       'json',
     ]);
-    expect(JSON.parse(log.mock.calls.flat().join('\n'))).toEqual(content);
+    expect(JSON.parse(log.mock.calls.flat().join('\n'))).toEqual(answer);
     expect(init).toHaveBeenCalledWith({ machineReadable: true });
     expect(client.callTool).toHaveBeenCalledWith(`compound_${operation}`, expect.any(Object), {
       spinner: false,

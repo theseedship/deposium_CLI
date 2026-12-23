@@ -189,7 +189,8 @@ function verificationStatus(blocked: boolean, needsReview: boolean, hasImportant
 function printCompactVerification(
   details: VerificationNote[],
   needsReview: boolean,
-  blocked: boolean
+  blocked: boolean,
+  session: boolean
 ): boolean {
   const advisory = (severity: string) => severity === 'info' || severity === 'low';
   const categories: Record<string, string> = {
@@ -219,12 +220,25 @@ function printCompactVerification(
     console.log(chalk.gray(tr('  {0} additional note(s).', other.length - visible.length)));
   if (details.some((note) => note.type === 'entity_unresolved'))
     console.log(chalk.gray(tr('  An unlinked name is not, by itself, proof of an invented fact.')));
-  console.log(chalk.gray(tr('  Details: /verify or chat --verbose. Check passages with /source.')));
+  console.log(
+    chalk.gray(
+      session
+        ? tr('  Details: /verify or chat --verbose. Check passages with /source.')
+        : tr('  Details: add --verbose.')
+    )
+  );
   return grouped.size > 0 && !blocked;
 }
 
-/** Display diagnostics once, after the final answer, with bounded detail. */
-export function printChatVerification(events: SSEVerification[], verbose = false): void {
+/**
+ * Display diagnostics once, after the final answer, with bounded detail.
+ * `session` is false for a one-shot question, where slash commands do not exist.
+ */
+export function printChatVerification(
+  events: SSEVerification[],
+  verbose = false,
+  session = true
+): void {
   const { notes, recommendations } = collectVerification(events);
   const blocked = events.some((event) => event.action === 'blocked');
   const needsReview = events.some((event) => event.action === 'human_review' || !event.passed);
@@ -241,7 +255,7 @@ export function printChatVerification(events: SSEVerification[], verbose = false
   if (verbose) {
     for (const note of details) console.log(`  [${note.severity}] ${safeText(note.text)}`);
   } else {
-    if (printCompactVerification(details, needsReview, blocked)) return;
+    if (printCompactVerification(details, needsReview, blocked, session)) return;
   }
   for (const recommendation of recommendations)
     console.log(chalk.gray(`  → ${safeText(recommendation)}`));

@@ -18,9 +18,11 @@ that every operation is enabled for a public user key.
 
 ## Search & Discovery
 
-- **[search](search.md)**: Primary document search (Vector, BM25 FTS).
+- **[ask](ask.md)**: Ask one question, get an answer with its sources.
+- **[search](search.md)**: Find passages, by meaning and keywords.
 - **[graph](graph.md)**: Graph analysis and traversal.
 - **[tools](tools.md)**: List available MCP tools.
+- **[call](call.md)**: Call one MCP tool from a script.
 
 ## AI & Intelligence
 
@@ -28,7 +30,7 @@ that every operation is enabled for a public user key.
 - **[compound](compound.md)**: General server reasoning/research without a selected document space.
 - **[dspy](dspy.md)**: Query diagnostics; routing remains server-internal.
 - **[intelligence](intelligence.md)**: Query analysis, suggestions, and summarization.
-- **[leanrag](leanrag.md)**: Optimized retrieval and ranking.
+- **[leanrag](leanrag.md)**: Disabled on the server today; hidden from the help.
 
 ## Data Management
 

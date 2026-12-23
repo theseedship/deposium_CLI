@@ -15,7 +15,7 @@ const state = vi.hoisted(() => ({
 // Keep initializeCommand and ensureAuthenticated real: auth diagnostics must be
 // covered alongside command output, not replaced with a silent mock.
 vi.mock('../../utils/config', () => ({
-  getConfig: () => ({ defaultSpace: 'fixture-space' }),
+  getConfig: () => ({ defaultSpace: '11111111-1111-4111-8111-111111111111' }),
   getBaseUrl: () => 'https://example.invalid',
   isInsecureMode: () => false,
   hasApiKey: () => Boolean(state.key),

@@ -56,7 +56,7 @@ test('saving an explicit space rechecks the fresh catalogue; refusal and failure
   store.defaultSpace = 'old';
   listSpaces.mockResolvedValue([{ id: 'new', name: 'Garden' }]);
   await expect(saveDefaultSpace({ listSpaces }, 'foreign', false)).rejects.toThrow(
-    'accessible catalogue'
+    'Space not found'
   );
   expect(store.defaultSpace).toBe('old');
   expect(setConfig).not.toHaveBeenCalled();

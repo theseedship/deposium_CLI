@@ -19,7 +19,7 @@ deposium upload-batch <pattern> [options]
 
 ## Options
 
-- `--space-id <id>`: Target space ID for the upload.
+- `-s, --space <id>`: Target space, by ID or name. `--space-id` still works.
 - `--folder-id <id>`: Target folder ID within the space.
 - With a wildcard, links to files outside the named folder are skipped. Name such a file explicitly to upload it.
 - `--dry-run`: Show files found and estimated cost without uploading.
@@ -28,7 +28,7 @@ deposium upload-batch <pattern> [options]
 
 ```bash
 # Upload all PDFs in the docs folder to a specific space
-deposium upload-batch ./docs/*.pdf --space-id=myspace
+deposium upload-batch "./docs/*.pdf" --space Contracts
 
 # Dry run to check what would be uploaded
 deposium upload-batch ./**/*.md --dry-run

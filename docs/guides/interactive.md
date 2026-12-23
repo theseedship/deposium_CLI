@@ -58,8 +58,8 @@ questions using your documents. After the result, the interactive menu returns.
 
 Human-readable search output shows up to 20 passages with excerpts. Larger fields
 in generic object tables are abbreviated and columns fit the terminal. This only
-bounds presentation: `deposium search <query> --space <id> --format json` preserves
-the full returned payload. The count describes passages returned, not distinct
+bounds presentation: `deposium search <query> --space <id> --format json` prints all
+the returned data. The count describes passages returned, not distinct
 files or a proof that the whole corpus was searched.
 
 The Tools entry is a technical reference for building MCP/API integrations, not an
@@ -69,9 +69,9 @@ calling it. For everyday document work, use Search or Chat.
 ## Reading results and errors
 
 The terminal unwraps bounded MCP content envelopes before displaying business data.
-Protocol resources are shown separately: two response blocks do not mean two
-matching documents. Corpus values are labeled; missing values are not invented.
-Explicit `--format json` retains raw tool content for technical consumers.
+Two response blocks do not mean two matching documents. Corpus values are labeled; missing values are not invented.
+`--format json` prints the data alone since CLI 2.0.0; `deposium call <tool> --raw`
+keeps the complete MCP answer.
 `space list --format json` and `corpus stats --format json` omit progress banners.
 
 When an operation fails, check the selected space, credentials and required

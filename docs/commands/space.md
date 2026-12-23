@@ -31,13 +31,16 @@ deposium space ls --format json
 **Example output (table):**
 
 ```
-┌──────────────────────────────┬────────────┬─────────────────────────┬─────────────────────┐
-│ id                           │ tenant_id  │ name                    │ created_at          │
-├──────────────────────────────┼────────────┼─────────────────────────┼─────────────────────┤
-│ 7a6af433-ac1d-4c76-ac99-ebc… │ default    │ BM25 Test Space         │ 2026-04-25T03:48Z   │
-│ 254598ae-70c1-4933-b4cc-467… │ default    │ All available           │ 2026-04-25T03:48Z   │
-└──────────────────────────────┴────────────┴─────────────────────────┴─────────────────────┘
+┌─────────────────┬───────┬────────┬──────────────────────────────────────┐
+│ Name            │ Files │ Role   │ ID                                   │
+├─────────────────┼───────┼────────┼──────────────────────────────────────┤
+│ BM25 Test Space │ 12    │ owner  │ 7a6af433-ac1d-4c76-ac99-ebc8c26d1fc6 │
+│ All available   │ 3     │ editor │ 254598ae-70c1-4933-b4cc-467a42ca1321 │
+└─────────────────┴───────┴────────┴──────────────────────────────────────┘
 ```
+
+Every `--space` option accepts the name or the ID. Case does not matter in a name; when
+two spaces share one, the CLI lists their IDs instead of picking one.
 
 The `--format json` output is suitable for piping into other tools:
 
@@ -45,18 +48,18 @@ The `--format json` output is suitable for piping into other tools:
 deposium space list --format json --silent | jq '.[] | .id'
 ```
 
-### `show <id>` (alias: `info`)
+### `show <space>` (alias: `info`)
 
-Display the details of a specific space by its UUID.
+Display the details of a space.
 
 ```bash
-deposium space show 7a6af433-ac1d-4c76-ac99-ebc8c26d1fc6
+deposium space show "BM25 Test Space"
 deposium space info 7a6af433-ac1d-4c76-ac99-ebc8c26d1fc6 --format json
 ```
 
 **Arguments:**
 
-- `<id>` — Space UUID (required)
+- `<space>` — Space ID or name (required)
 
 **Options:**
 
@@ -68,9 +71,8 @@ deposium space info 7a6af433-ac1d-4c76-ac99-ebc8c26d1fc6 --format json
 - The server doesn't currently expose a dedicated `GET /api/spaces/:id` endpoint,
   so the CLI fetches the full list and filters client-side. This is fine for
   typical workspace counts but may be slow if you have hundreds of spaces.
-- For richer per-space info (file counts, entity counts, drift metrics), use
-  the existing `corpus stats --space <id>` command.
-- Exits with code 1 if the space ID is not found.
+- To count its documents and check their indexing, use `corpus stats --space <space>`.
+- Exits with code 1 if the space is not found.
 
 ### `create <name>` (alias: `new`) — _experimental_
 

@@ -42,10 +42,10 @@ deposium search "query" --top-k 50
 
 ```bash
 # Upload multiple files at once
-deposium upload-batch "./documents/*.pdf" --space-id "$SPACE_ID"
+deposium upload-batch "./documents/*.pdf" --space "$SPACE_ID"
 
 # For one file, use the same implemented command:
-deposium upload-batch "./documents/one.pdf" --space-id "$SPACE_ID"
+deposium upload-batch "./documents/one.pdf" --space "$SPACE_ID"
 ```
 
 ### Use Silent Mode in Scripts
@@ -53,7 +53,7 @@ deposium upload-batch "./documents/one.pdf" --space-id "$SPACE_ID"
 ```bash
 # CI/CD pipelines — pass --silent per invocation (no global toggle)
 deposium search "query" --silent --format json | jq .
-deposium upload-batch ./*.pdf --space-id $SPACE --dry-run
+deposium upload-batch ./*.pdf --space $SPACE --dry-run
 ```
 
 ---
@@ -72,7 +72,7 @@ SPACE_ID=$(deposium space create "Q1 Reports" \
   --format json --silent | jq -r '.id')
 
 # 2. Bulk-upload the source documents
-deposium upload-batch "./reports/*.pdf" --space-id "$SPACE_ID"
+deposium upload-batch "./reports/*.pdf" --space "$SPACE_ID"
 
 # 3. Verify ingestion succeeded
 deposium files list --space "$SPACE_ID" --format json --silent \
@@ -152,7 +152,7 @@ KEY_ID=$(deposium api-keys create --name "validate-batch-$(date +%F)" \
 
 # 2. Upload the dossier as a space (skip if already provisioned)
 SPACE_ID=$(deposium space create "Dossier 89b04" --format json --silent | jq -r '.id')
-deposium upload-batch "./dossiers/89b04/*.pdf" --space-id "$SPACE_ID"
+deposium upload-batch "./dossiers/89b04/*.pdf" --space "$SPACE_ID"
 
 # 3. Run validation interactively (HITL prompts collect missing pieces)
 deposium validate "$SPACE_ID" --level both
@@ -187,7 +187,7 @@ deposium health --format json
 deposium space list --silent --format json | jq 'length' || exit 1
 
 # After checking the returned state and selected space, start the intended work
-deposium upload-batch "./big-corpus/*.pdf" --space-id "$SPACE_ID"
+deposium upload-batch "./big-corpus/*.pdf" --space "$SPACE_ID"
 ```
 
 ---

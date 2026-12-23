@@ -8,12 +8,12 @@
  * apply consistently across CLI surfaces.
  *
  * Usage:
- *   deposium upload-batch ./docs/*.pdf --space-id=abc123
+ *   deposium upload-batch './docs/*.pdf' --space Contracts
  *
  * @module commands/upload-batch
  */
 
-import { Command } from 'commander';
+import { Command, Option } from 'commander';
 import chalk from 'chalk';
 import ora from 'ora';
 import { Glob } from 'glob';
@@ -23,6 +23,7 @@ import * as mimeTypes from 'mime-types';
 import { divider, createInfoBox } from '../utils/formatter';
 import { terminalData } from '../utils/terminal-text';
 import { initializeCommand, withErrorHandling, getErrorMessage } from '../utils/command-helpers';
+import { spaceIdOf } from '../utils/space-ref';
 
 interface FileInfo {
   path: string;
@@ -32,6 +33,8 @@ interface FileInfo {
 }
 
 interface BatchUploadOptions {
+  space?: string;
+  /** Former name of `--space`. */
   spaceId?: string;
   folderId?: string;
   dryRun?: boolean;
@@ -228,13 +231,15 @@ function displayResults(result: BatchUploadResponse): void {
 export const uploadBatchCommand = new Command('upload-batch')
   .description('Upload multiple files to Deposium')
   .argument('<pattern>', 'Glob pattern for files (e.g., "./docs/*.pdf")')
-  .option('--space-id <id>', 'Target space ID')
+  .option('-s, --space <id>', 'Space ID or name')
+  .addOption(new Option('--space-id <id>', 'Target space ID').hideHelp())
   .option('--folder-id <id>', 'Target folder ID within the space')
   .option('--dry-run', 'Show cost estimate without uploading')
   .action(
     withErrorHandling(async (pattern: string, options: BatchUploadOptions) => {
       console.log(chalk.bold('\n📦 Deposium Batch Upload\n'));
 
+      const target = options.space ?? options.spaceId;
       const fileInfos = await resolveFiles(pattern);
       const totalSize = fileInfos.reduce((sum, f) => sum + f.size, 0);
       const estimatedCostCents = Math.max(1, Math.ceil((totalSize / (1024 * 1024)) * 0.1));
@@ -250,7 +255,7 @@ export const uploadBatchCommand = new Command('upload-batch')
       console.log(chalk.white(`  Files:        ${fileInfos.length}`));
       console.log(chalk.white(`  Total size:   ${formatBytes(totalSize)}`));
       console.log(chalk.cyan(`  Est. cost:    ${formatCost(estimatedCostCents)}`));
-      if (options.spaceId) console.log(chalk.gray(`  Space ID:     ${options.spaceId}`));
+      if (target) console.log(chalk.gray(`  Space:        ${target}`));
       if (options.folderId) console.log(chalk.gray(`  Folder ID:    ${options.folderId}`));
       console.log('');
 
@@ -267,12 +272,13 @@ export const uploadBatchCommand = new Command('upload-batch')
       // ECONNREFUSED message — same security posture as every other
       // command. (H2 / M3 / M7 audit fixes.)
       const { client, baseUrl } = await initializeCommand();
+      const spaceId = target ? await spaceIdOf(client, target) : undefined;
       const batchSpinner = ora('Uploading to Deposium...').start();
 
       try {
         const result = (await client.uploadBatch(
           fileInfos.map((f) => ({ path: f.path, name: f.name, mimeType: f.mimeType })),
-          { spaceId: options.spaceId, folderId: options.folderId }
+          { spaceId, folderId: options.folderId }
         )) as BatchUploadResponse;
         batchSpinner.succeed('Batch upload completed!');
         displayResults(terminalData(result));

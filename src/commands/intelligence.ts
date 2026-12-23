@@ -5,7 +5,7 @@ import {
   commandProgress,
   initializeCommand,
   withErrorHandling,
-  resolveTenantSpace,
+  resolveSpace,
   runMcpTool,
 } from '../utils/command-helpers';
 import { parseIntOrThrow } from '../utils/parsers';
@@ -46,7 +46,7 @@ intelligenceCommand
   .description('Generate intelligent query suggestions and auto-completions')
   .argument('<partial>', 'Partial query text')
   .option('-t, --tenant <id>', 'Tenant ID')
-  .option('-s, --space <id>', 'Space ID')
+  .option('-s, --space <id>', 'Space ID or name')
   .option('-f, --format <type>', 'Output format (json|table|markdown)', 'table')
   .option('--silent', 'Suppress progress messages')
   .action(
@@ -54,7 +54,7 @@ intelligenceCommand
       const { config, client } = await initializeCommand({
         machineReadable: options.format?.toLowerCase() === 'json',
       });
-      const { tenantId, spaceId } = resolveTenantSpace(options, config);
+      const { tenantId, spaceId } = await resolveSpace(client, options, config);
 
       if (commandProgress(options)) console.log(chalk.bold('\n💡 Generating suggestions...\n'));
 

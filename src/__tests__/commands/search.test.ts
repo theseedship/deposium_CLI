@@ -6,12 +6,14 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 // Create mock functions
 const mockCallTool = vi.fn();
 const mockHealth = vi.fn();
+const mockListSpaces = vi.fn();
 
 // Mock modules before importing command
 vi.mock('../../client/mcp-client', () => ({
   MCPClient: class MockMCPClient {
     callTool = mockCallTool;
     health = mockHealth;
+    listSpaces = mockListSpaces;
   },
 }));
 
@@ -22,7 +24,7 @@ vi.mock('../../utils/auth', () => ({
 vi.mock('../../utils/config', () => ({
   getConfig: vi.fn().mockReturnValue({
     defaultTenant: 'test-tenant',
-    defaultSpace: 'test-space',
+    defaultSpace: '11111111-1111-4111-8111-111111111111',
   }),
   getBaseUrl: vi.fn().mockReturnValue('http://localhost:3003'),
   isInsecureMode: vi.fn().mockReturnValue(false),
@@ -44,7 +46,7 @@ describe('search command', () => {
     mockHealth.mockClear();
     vi.mocked(getConfig).mockReturnValue({
       defaultTenant: 'test-tenant',
-      defaultSpace: 'test-space',
+      defaultSpace: '11111111-1111-4111-8111-111111111111',
     });
   });
 
@@ -54,7 +56,7 @@ describe('search command', () => {
 
   it('should have correct command configuration', () => {
     expect(searchCommand.name()).toBe('search');
-    expect(searchCommand.description()).toContain('Search documents');
+    expect(searchCommand.description()).toContain('Search the documents');
   });
 
   it('should accept query argument', () => {
@@ -66,92 +68,53 @@ describe('search command', () => {
 
   it('should have all expected options', () => {
     const optionNames = searchCommand.options.map((o) => o.long);
-    expect(optionNames).toContain('--tenant');
     expect(optionNames).toContain('--space');
     expect(optionNames).toContain('--top-k');
     expect(optionNames).toContain('--vector');
     expect(optionNames).toContain('--fts');
-    expect(optionNames).toContain('--fuzzy');
-    expect(optionNames).toContain('--graph');
     expect(optionNames).toContain('--format');
     expect(optionNames).toContain('--silent');
   });
 
-  it('should call search_hub tool with correct parameters', async () => {
-    mockCallTool.mockResolvedValue({
-      content: [{ id: 1, title: 'Test Result', score: 0.95 }],
-      isError: false,
-    });
+  const request = () => mockCallTool.mock.calls[0]?.slice(0, 2);
+  const run = (...args: string[]) =>
+    searchCommand.parseAsync(['node', 'test', 'budget', ...args, '--silent']);
 
-    await searchCommand.parseAsync(['node', 'test', 'test query', '--silent']);
-
-    // `search_hub` payload: no `use_fts`/`use_fuzzy` — those keys were
-    // silently dropped by the backend Zod schema. Route them to
-    // `search_bm25_ranked` (--fts) or warn (--fuzzy).
-    expect(mockCallTool).toHaveBeenCalledWith(
-      'search_hub',
-      {
-        tenant_id: 'test-tenant',
-        space_id: 'test-space',
-        query_text: 'test query',
-        use_vector_rel: true,
-        use_graph: false,
-        top_k: 10,
-      },
-      expect.any(Object)
-    );
-  });
-
-  it('routes --fts to search_bm25_ranked with the exact schema payload', async () => {
-    mockCallTool.mockResolvedValue({
-      content: [],
-      isError: false,
-    });
-
-    await searchCommand.parseAsync(['node', 'test', 'test query', '--fts', '--silent']);
-
-    expect(mockCallTool).toHaveBeenCalledWith(
-      'search_bm25_ranked',
-      {
-        tenant_id: 'test-tenant',
-        space_id: 'test-space',
-        query: 'test query',
-        top_k: 10,
-      },
-      expect.any(Object)
-    );
-  });
-
-  it('warns and falls back to vector search when --fuzzy is passed', async () => {
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  it('searches the configured space with the tool that follows sharing', async () => {
     mockCallTool.mockResolvedValue({ content: [], isError: false });
-
-    await searchCommand.parseAsync(['node', 'test', 'test query', '--fuzzy', '--silent']);
-
-    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('--fuzzy has no backend'));
-    expect(mockCallTool).toHaveBeenCalledWith(
-      'search_hub',
-      expect.objectContaining({ query_text: 'test query' }),
-      expect.any(Object)
-    );
-    warnSpy.mockRestore();
+    await run('--top-k', '25');
+    expect(request()).toEqual([
+      'deposium_search',
+      {
+        query: 'budget',
+        spaces: ['11111111-1111-4111-8111-111111111111'],
+        limit: 25,
+        mode: 'hybrid',
+      },
+    ]);
+    // An ID costs no extra request.
+    expect(mockListSpaces).not.toHaveBeenCalled();
+    searchCommand.setOptionValue('topK', '10');
   });
 
-  it('should pass custom top-k value', async () => {
-    mockCallTool.mockResolvedValue({
-      content: [],
-      isError: false,
-    });
+  it('refuses --vector with --fts before any request', async () => {
+    await run('--vector', '--fts');
+    for (const flag of ['vector', 'fts']) searchCommand.setOptionValue(flag, undefined);
+    expect(mockCallTool).not.toHaveBeenCalled();
+    expect(exitSpy).toHaveBeenCalledWith(1);
+  });
 
-    await searchCommand.parseAsync(['node', 'test', 'test query', '--top-k', '25', '--silent']);
-
-    expect(mockCallTool).toHaveBeenCalledWith(
-      'search_hub',
-      expect.objectContaining({
-        top_k: 25,
-      }),
-      expect.any(Object)
-    );
+  it('accepts the name of a space, and never searches when it is unknown', async () => {
+    mockListSpaces.mockResolvedValue([{ id: 'garden-id', name: 'Garden' }]);
+    mockCallTool.mockResolvedValue({ content: [], isError: false });
+    await run('--space', 'garden');
+    expect(request()?.[1]).toMatchObject({ spaces: ['garden-id'] });
+    mockCallTool.mockClear();
+    await run('--space', 'Unknown');
+    searchCommand.setOptionValue('space', undefined);
+    expect(mockCallTool).not.toHaveBeenCalled();
+    expect(consoleErrorSpy.mock.calls.flat().join(' ')).toContain('Space not found: Unknown');
+    expect(exitSpy).toHaveBeenCalledWith(1);
   });
 
   it('should handle API errors gracefully', async () => {
@@ -173,50 +136,6 @@ describe('search command', () => {
 
     expect(consoleErrorSpy).toHaveBeenCalled();
     expect(exitSpy).toHaveBeenCalledWith(1);
-  });
-
-  it('should use custom tenant and space when specified', async () => {
-    mockCallTool.mockResolvedValue({
-      content: [],
-      isError: false,
-    });
-
-    await searchCommand.parseAsync([
-      'node',
-      'test',
-      'test query',
-      '--tenant',
-      'custom-tenant',
-      '--space',
-      'custom-space',
-      '--silent',
-    ]);
-
-    expect(mockCallTool).toHaveBeenCalledWith(
-      'search_hub',
-      expect.objectContaining({
-        tenant_id: 'custom-tenant',
-        space_id: 'custom-space',
-      }),
-      expect.any(Object)
-    );
-  });
-
-  it('omits an unconfigured tenant and lets the authenticated server resolve it', async () => {
-    vi.mocked(getConfig).mockReturnValue({ defaultSpace: 'test-space' });
-    mockCallTool.mockResolvedValue({ content: [], isError: false });
-    await searchCommand.parseAsync(['node', 'test', 'budget', '--silent']);
-    const args = mockCallTool.mock.calls[0][1];
-    expect(args).not.toHaveProperty('tenant_id');
-    expect(args.space_id).toBe('test-space');
-  });
-
-  it('omits a legacy configured default placeholder for both search strategies', async () => {
-    vi.mocked(getConfig).mockReturnValue({ defaultTenant: 'default', defaultSpace: 'test-space' });
-    mockCallTool.mockResolvedValue({ content: [], isError: false });
-    await searchCommand.parseAsync(['node', 'test', 'budget', '--fts', '--silent']);
-    expect(mockCallTool.mock.calls[0][0]).toBe('search_bm25_ranked');
-    expect(mockCallTool.mock.calls[0][1]).not.toHaveProperty('tenant_id');
   });
 
   it('rejects missing space before a tool call rather than widening scope', async () => {

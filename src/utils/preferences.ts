@@ -9,6 +9,7 @@ import {
   updateSavedLanguage,
 } from './i18n';
 import { terminalText } from './terminal-text';
+import { preferredSpace } from './chat-scope';
 
 export interface CliContext {
   instance: string;
@@ -71,10 +72,7 @@ export async function verifiedCliContext(
   const context = cliContext(config);
   if (!config.defaultSpace?.trim()) return context;
   try {
-    const spaces = await client.listSpaces();
-    const selected = spaces.find(
-      (space) => space.id.toLowerCase() === config.defaultSpace?.trim().toLowerCase()
-    );
+    const selected = preferredSpace(await client.listSpaces(), config.defaultSpace);
     context.space = {
       ...context.space,
       status: selected ? 'accessible' : 'inaccessible',

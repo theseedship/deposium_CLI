@@ -5,39 +5,31 @@ import {
   commandProgress,
   initializeCommand,
   withErrorHandling,
-  resolveTenantSpace,
+  resolveSpace,
   runMcpTool,
 } from '../utils/command-helpers';
+import { corpusCounts, corpusStatsRequest } from '../utils/document-tools';
 import { parseIntOrThrow, parseFloatOrThrow } from '../utils/parsers';
 
 export const corpusCommand = new Command('corpus')
   .description('Corpus statistics and evaluation')
   .addCommand(
     new Command('stats')
-      .description('Get corpus statistics')
-      .option('-t, --tenant <id>', 'Tenant ID')
-      .option('-s, --space <id>', 'Space ID')
+      .description('Count the documents of a space and check they are indexed')
+      .option('-s, --space <id>', 'Space ID or name')
       .option('-f, --format <type>', 'Output format (json|table)', 'table')
       .action(
         withErrorHandling(async (options) => {
-          const format = options.format.toLowerCase();
-          const progress = format !== 'json';
+          const progress = commandProgress(options);
           const { config, client } = await initializeCommand({ machineReadable: !progress });
-          const { tenantId, spaceId } = resolveTenantSpace(options, config);
-
+          const { spaceId } = await resolveSpace(client, options, config);
           if (progress) console.log(chalk.bold('\n📊 Fetching Corpus Statistics...\n'));
 
-          const content = await runMcpTool(
-            client,
-            'corpus_stats',
-            {
-              tenant_id: tenantId,
-              space_id: spaceId,
-            },
-            { label: 'Stats', spinner: progress }
-          );
-
-          formatOutput(content, options.format);
+          const content = await runMcpTool(client, ...corpusStatsRequest(spaceId), {
+            label: 'Stats',
+            spinner: progress,
+          });
+          formatOutput(corpusCounts(content), options.format);
         })
       )
   )
@@ -45,7 +37,7 @@ export const corpusCommand = new Command('corpus')
     new Command('evaluate')
       .description('Evaluate corpus quality with LLM-as-judge')
       .option('-t, --tenant <id>', 'Tenant ID')
-      .option('-s, --space <id>', 'Space ID')
+      .option('-s, --space <id>', 'Space ID or name')
       .option(
         '--metric <name>',
         // Backend `corpusEvaluateSchema.metrics` enum. `coherence`
@@ -60,7 +52,7 @@ export const corpusCommand = new Command('corpus')
           const { config, client } = await initializeCommand({
             machineReadable: options.format?.toLowerCase() === 'json',
           });
-          const { tenantId, spaceId } = resolveTenantSpace(options, config);
+          const { tenantId, spaceId } = await resolveSpace(client, options, config);
 
           if (commandProgress(options))
             console.log(chalk.bold('\n🎯 Evaluating Corpus Quality...\n'));
@@ -85,7 +77,7 @@ export const corpusCommand = new Command('corpus')
     new Command('improve')
       .description('Get improvement suggestions for corpus')
       .option('-t, --tenant <id>', 'Tenant ID')
-      .option('-s, --space <id>', 'Space ID')
+      .option('-s, --space <id>', 'Space ID or name')
       .requiredOption(
         '--type <improvement_type>',
         // Backend `corpusImproveSchema.improvement_type` enum. The old
@@ -103,7 +95,7 @@ export const corpusCommand = new Command('corpus')
           const { config, client } = await initializeCommand({
             machineReadable: options.format?.toLowerCase() === 'json',
           });
-          const { tenantId, spaceId } = resolveTenantSpace(options, config);
+          const { tenantId, spaceId } = await resolveSpace(client, options, config);
 
           if (commandProgress(options))
             console.log(chalk.bold('\n💡 Analyzing corpus improvements...\n'));
@@ -133,7 +125,7 @@ export const corpusCommand = new Command('corpus')
       .alias('realtime-eval') // kept for back-compat — the call is still a one-shot snapshot
       .description('Snapshot corpus evaluation (one-shot — no recurring stream)')
       .option('-t, --tenant <id>', 'Tenant ID')
-      .option('-s, --space <id>', 'Space ID')
+      .option('-s, --space <id>', 'Space ID or name')
       .option(
         '--interval <seconds>',
         'Window size in seconds the server uses for the snapshot (not a poll interval — the CLI calls once)',
@@ -145,7 +137,7 @@ export const corpusCommand = new Command('corpus')
           const { config, client } = await initializeCommand({
             machineReadable: options.format?.toLowerCase() === 'json',
           });
-          const { tenantId, spaceId } = resolveTenantSpace(options, config);
+          const { tenantId, spaceId } = await resolveSpace(client, options, config);
 
           if (commandProgress(options))
             console.log(chalk.bold('\n⚡ Fetching evaluation snapshot...\n'));
@@ -169,7 +161,7 @@ export const corpusCommand = new Command('corpus')
     new Command('monitor')
       .description('Monitor corpus quality with anomaly detection')
       .option('-t, --tenant <id>', 'Tenant ID')
-      .option('-s, --space <id>', 'Space ID')
+      .option('-s, --space <id>', 'Space ID or name')
       .option(
         '--action <action>',
         // Backend `corpusMonitorSchema.action` is required. Default to
@@ -190,7 +182,7 @@ export const corpusCommand = new Command('corpus')
           const { config, client } = await initializeCommand({
             machineReadable: options.format?.toLowerCase() === 'json',
           });
-          const { tenantId, spaceId } = resolveTenantSpace(options, config);
+          const { tenantId, spaceId } = await resolveSpace(client, options, config);
 
           if (commandProgress(options))
             console.log(chalk.bold('\n🔍 Monitoring corpus quality...\n'));
@@ -215,7 +207,7 @@ export const corpusCommand = new Command('corpus')
     new Command('freshness')
       .description('Check how fresh the corpus is')
       .option('-t, --tenant <id>', 'Tenant ID')
-      .option('-s, --space <id>', 'Space ID')
+      .option('-s, --space <id>', 'Space ID or name')
       .option('--no-check-sources', 'Skip the check of external sources')
       .option('-f, --format <type>', 'Output format (json|table)', 'table')
       .action(
@@ -223,7 +215,7 @@ export const corpusCommand = new Command('corpus')
           const { config, client } = await initializeCommand({
             machineReadable: options.format?.toLowerCase() === 'json',
           });
-          const { tenantId, spaceId } = resolveTenantSpace(options, config);
+          const { tenantId, spaceId } = await resolveSpace(client, options, config);
 
           if (commandProgress(options))
             console.log(chalk.bold('\n🆕 Checking corpus freshness...\n'));
@@ -247,7 +239,7 @@ export const corpusCommand = new Command('corpus')
     new Command('drift')
       .description('Detect concept drift over time')
       .option('-t, --tenant <id>', 'Tenant ID')
-      .option('-s, --space <id>', 'Space ID')
+      .option('-s, --space <id>', 'Space ID or name')
       .option(
         '--time-window <days>',
         // Backend schema has no `time_window_days` — it takes an
@@ -263,7 +255,7 @@ export const corpusCommand = new Command('corpus')
           const { config, client } = await initializeCommand({
             machineReadable: options.format?.toLowerCase() === 'json',
           });
-          const { tenantId, spaceId } = resolveTenantSpace(options, config);
+          const { tenantId, spaceId } = await resolveSpace(client, options, config);
 
           if (commandProgress(options))
             console.log(chalk.bold('\n📉 Detecting concept drift...\n'));
