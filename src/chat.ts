@@ -22,6 +22,8 @@ import { createChatActivity, type ChatActivity } from './utils/chat-activity';
 import { createChatRenderer } from './utils/chat-renderer';
 import type { ChatTurnDetails } from './utils/chat-output';
 import { getLanguage } from './utils/i18n';
+import { approveStoredKeyFor } from './utils/auth';
+import { terminalData, terminalText } from './utils/terminal-text';
 
 /**
  * `--on-ambiguous` policy — what the CLI does when the server emits a
@@ -89,6 +91,8 @@ export async function startChat(options: ChatOptions = {}): Promise<void> {
   // missing — the user already saw the mode banner above so they
   // know what they're authenticating against.
   const { client } = await initializeCommand();
+  // The stream goes to another server than the one initializeCommand checked.
+  await approveStoredKeyFor(streamUrl);
 
   let scope = await selectChatScope(client, {
     space: options.space,
@@ -238,10 +242,10 @@ export async function runChatTurn(args: RunChatTurnArgs): Promise<string> {
     onAnswerBlocked: (data) => {
       activity.stop();
       suppressResponse = true;
-      console.log(chalk.red(tr('\n🚫 Answer blocked: {0}', data.reason)));
+      console.log(chalk.red(tr('\n🚫 Answer blocked: {0}', terminalText(data.reason))));
       if (data.fallback_answer) {
         console.log(chalk.gray(tr('Fallback:')));
-        console.log(data.fallback_answer);
+        console.log(terminalText(data.fallback_answer));
         // The fallback IS a safe answer the server explicitly offered
         // — persist it in place of the blocked draft.
         fullResponse = data.fallback_answer;
@@ -254,7 +258,7 @@ export async function runChatTurn(args: RunChatTurnArgs): Promise<string> {
     onError: (err) => {
       hadStreamError = true;
       activity.stop();
-      console.error(chalk.red('\n❌ ' + (err.message ?? err.error ?? 'Stream error')));
+      console.error(chalk.red('\n❌ ' + terminalText(err.message ?? err.error ?? 'Stream error')));
     },
   };
 
@@ -442,6 +446,12 @@ function autoPickFirst(prompt: SSEChatPrompt): AgentResumePayload {
   );
 }
 
+/** What the server wrote, made safe to print. Values sent back stay untouched. */
+function optionLabel(option: { label: string; description?: string }): string {
+  const { label, description } = terminalData(option);
+  return description ? `${label}  ${chalk.gray(`— ${description}`)}` : label;
+}
+
 async function inquirerPrompt(prompt: SSEChatPrompt): Promise<AgentResumePayload> {
   if (prompt.type === 'choice') {
     const options = prompt.config?.options ?? [];
@@ -452,9 +462,9 @@ async function inquirerPrompt(prompt: SSEChatPrompt): Promise<AgentResumePayload
       {
         type: 'list',
         name: 'choice',
-        message: prompt.title ?? prompt.message ?? 'Choose an option:',
+        message: terminalText(prompt.title ?? prompt.message ?? 'Choose an option:'),
         choices: options.map((o) => ({
-          name: o.description ? `${o.label}  ${chalk.gray(`— ${o.description}`)}` : o.label,
+          name: optionLabel(o),
           value: o.value,
         })),
       },
@@ -471,7 +481,7 @@ async function inquirerPrompt(prompt: SSEChatPrompt): Promise<AgentResumePayload
       {
         type: 'confirm',
         name: 'ok',
-        message: body,
+        message: terminalText(body),
         // Match the server's declared safe default rather than always
         // starting on `Yes` — for confirm-before-action gates the
         // default is `skip`, so `Yes` (approve) reads as pressing
@@ -498,22 +508,23 @@ async function inquirerPrompt(prompt: SSEChatPrompt): Promise<AgentResumePayload
       throw new Error(`chat_prompt type=form has no fields (${prompt.prompt_id}); cannot render`);
     }
     const collected: Record<string, string> = {};
-    if (prompt.title) console.log(chalk.bold(`\n${prompt.title}`));
-    if (prompt.message) console.log(chalk.gray(prompt.message));
+    if (prompt.title) console.log(chalk.bold(`\n${terminalText(prompt.title)}`));
+    if (prompt.message) console.log(chalk.gray(terminalText(prompt.message)));
     for (const field of fields) {
+      const label = terminalText(field.label);
       if (field.type === 'text') {
         const { value } = await inquirer.prompt([
           {
             type: 'input',
             name: 'value',
-            message: field.label,
+            message: label,
             ...(field.default !== undefined ? { default: field.default } : {}),
             ...(field.placeholder !== undefined && field.default === undefined
               ? { default: field.placeholder }
               : {}),
             validate: (input: string) => {
               if (field.required && input.trim().length === 0) {
-                return `${field.label} is required.`;
+                return `${label} is required.`;
               }
               return true;
             },
@@ -529,9 +540,9 @@ async function inquirerPrompt(prompt: SSEChatPrompt): Promise<AgentResumePayload
           {
             type: 'list',
             name: 'value',
-            message: field.label,
+            message: label,
             choices: options.map((o) => ({
-              name: o.description ? `${o.label}  ${chalk.gray(`— ${o.description}`)}` : o.label,
+              name: optionLabel(o),
               value: o.value,
             })),
             default: field.default,
@@ -555,7 +566,7 @@ async function inquirerPrompt(prompt: SSEChatPrompt): Promise<AgentResumePayload
 }
 
 function describeDecision(decision: AgentResumePayload): string {
-  if (decision.value) return `value=${decision.value}`;
-  if (decision.values) return `values=${Object.keys(decision.values).join(',')}`;
+  if (decision.value) return `value=${terminalText(decision.value)}`;
+  if (decision.values) return `values=${terminalText(Object.keys(decision.values).join(','))}`;
   return 'empty';
 }

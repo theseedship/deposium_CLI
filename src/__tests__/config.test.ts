@@ -24,6 +24,7 @@ vi.mock('node:fs', () => ({
     readFileSync: () => '',
     renameSync: () => {},
     chmodSync: () => {},
+    rmSync: () => {},
   },
 }));
 

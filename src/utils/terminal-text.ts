@@ -11,3 +11,15 @@ export function terminalText(value: unknown): string {
   return stripVTControlCharacters(withoutC0).replace(/[\u001b\u0080-\u009f]/g, '');
   /* eslint-enable no-control-regex */
 }
+
+/** Same data with every string (and key) made safe to print. For display only. */
+export function terminalData<T>(value: T): T {
+  if (typeof value === 'string') return terminalText(value) as T;
+  if (Array.isArray(value)) return value.map(terminalData) as T;
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [terminalText(key), terminalData(item)])
+    ) as T;
+  }
+  return value;
+}

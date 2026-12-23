@@ -20,6 +20,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as mimeTypes from 'mime-types';
 import { buildAuthError } from '../client/auth-error';
+import { fetchWithoutRedirect } from '../client/redirects';
 import { encodeBatchUploadFile } from './batch-upload-request';
 import { hasErrorCauseWithCode } from './errors';
 
@@ -55,7 +56,7 @@ export async function uploadFileForValidate(
   const url = `${baseUrl.replace(/\/$/, '')}/api/v2/files/batch-upload`;
   let response: Response;
   try {
-    response = await fetch(url, {
+    response = await fetchWithoutRedirect(url, {
       method: 'POST',
       headers: { 'X-API-Key': apiKey, 'Content-Type': 'application/json' },
       body,

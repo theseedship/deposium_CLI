@@ -22,7 +22,7 @@ deposium auth login
 
 - Prompts for API key securely (masked input).
 - Validates the key with the Deposium app API.
-- Stores it in `~/.deposium/credentials` (AES-256-GCM, chmod 0600).
+- Stores it in `~/.deposium/credentials.json` (chmod 0600), for this server only.
 - Retries up to 3 times on failure.
 
 You do not need to log in before each command: later CLI processes reuse the
@@ -66,10 +66,17 @@ deposium auth status
     interactive prompt. Setting the env var always overrides anything stored.
 2.  **First use**: With no env var and no stored key, the CLI prompts
     interactively (max 3 attempts), validates, and saves on success.
-3.  **Storage**: Stored keys live in `~/.deposium/credentials` (encrypted
-    AES-256-GCM, chmod 0600). The encryption key is derived from
-    hostname + username via `scryptSync`.
+3.  **Storage**: Stored keys live in `~/.deposium/credentials.json` (chmod
+    0600). The content is encrypted with AES-256-CBC, but the encryption key is
+    derived from hostname + username, which are not secret. It hides the key
+    from casual reading; the file permissions are what protects it.
 4.  **Transmission**: Key is sent via `X-API-Key` header with every request.
+    A redirect to another server is refused.
+5.  **Bound to its server**: A stored key is only sent to the servers it was
+    saved for. If the app or Edge URL changes, the CLI asks once before using
+    the key there. Scripts and JSON output get an error instead: approve the
+    server in a terminal, or pass a key with `DEPOSIUM_API_KEY`. Local servers
+    (`localhost`, `127.0.0.1`, `[::1]`) do not ask.
 
 <a id="key-types"></a>
 

@@ -10,6 +10,9 @@ import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
 // Mock the config module
 vi.mock('../utils/config', () => ({
   getApiKey: vi.fn(() => undefined),
+  isApiKeyOriginTrusted: () => true,
+  getApiKeyOrigins: () => [],
+  trustApiKeyOrigin: () => {},
   setApiKey: vi.fn(() => {}),
   hasApiKey: vi.fn(() => false),
 }));

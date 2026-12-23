@@ -5,7 +5,11 @@ import { startChat } from '../chat';
 import type { ChatStreamOptions } from '../client/mcp-client';
 
 vi.mock('inquirer', () => ({ default: { prompt: vi.fn() } }));
+const key = vi.hoisted(() => ({ stored: false }));
 vi.mock('../utils/config', () => ({
+  hasApiKey: () => key.stored,
+  isApiKeyOriginTrusted: () => false,
+  getApiKeyOrigins: () => ['https://app.example.test'],
   getConfig: () => ({}),
   getEdgeUrl: () => 'https://edge.example.test',
   getMcpDirectUrl: () => 'https://mcp.example.test',
@@ -14,7 +18,23 @@ vi.mock('../utils/command-helpers', () => ({
   initializeCommand: vi.fn(),
   getErrorMessage: (e: Error) => e.message,
 }));
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  key.stored = false;
+  vi.restoreAllMocks();
+});
+
+test('chat never sends a stored key to a gateway it was not saved for', async () => {
+  vi.spyOn(console, 'log').mockImplementation(() => {});
+  vi.stubEnv('DEPOSIUM_API_KEY', undefined);
+  key.stored = true;
+  const client = { listSpaces: vi.fn(), chatStream: vi.fn() };
+  vi.mocked(initializeCommand).mockResolvedValue({ client } as unknown as Awaited<
+    ReturnType<typeof initializeCommand>
+  >);
+  await expect(startChat({ space: 'first' })).rejects.toThrow('edge.example.test');
+  expect(client.chatStream).not.toHaveBeenCalled();
+  vi.unstubAllEnvs();
+});
 
 test('the REPL keeps scope and follow-up context, isolates a changed space and handles slash commands locally', async () => {
   vi.spyOn(console, 'log').mockImplementation(() => {});

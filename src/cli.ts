@@ -78,7 +78,7 @@ process.on('uncaughtException', (error: Error) => {
 });
 
 process.on('unhandledRejection', (reason: unknown) => {
-  const message = reason instanceof Error ? reason.message : String(reason);
+  const message = getErrorMessage(reason);
   console.error(chalk.red(tr('\n❌ Unhandled promise rejection:')), message);
   if (process.env.DEBUG && reason instanceof Error) {
     console.error(chalk.gray(reason.stack ?? ''));

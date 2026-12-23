@@ -26,6 +26,7 @@ import { initializeCommand, withErrorHandling } from '../utils/command-helpers';
 import { handleValidateChatPrompt } from '../utils/validate-hitl-form';
 import { uploadFileForValidate } from '../utils/validate-file-upload';
 import { renderValidateEvent } from '../client/validate-events';
+import { terminalData, terminalText } from '../utils/terminal-text';
 
 const VALID_LEVELS = ['1', '2', 'both'] as const;
 const VALID_ON_AMBIGUOUS = ['prompt', 'fail', 'dump'] as const;
@@ -132,7 +133,8 @@ function makeChatPromptHandler(
       dossierId,
       interactive.filePath
     );
-    if (!silent) console.log(chalk.green(`[upload] ${file_name} → file_id=${file_id} ✓`));
+    if (!silent)
+      console.log(chalk.green(`[upload] ${terminalText(file_name)} → file_id=${file_id} ✓`));
     return { mode: 'a' };
   };
 }
@@ -144,7 +146,7 @@ function makeChatPromptHandler(
  */
 function makeEventHandler(opts: { silent: boolean; verbose: boolean }) {
   return <E extends ValidateEventName>(name: E, payload: ValidateEvents[E]): void => {
-    const line = renderValidateEvent(name, payload, {
+    const line = renderValidateEvent(name, terminalData(payload), {
       silent: opts.silent,
       verbose: opts.verbose,
     });

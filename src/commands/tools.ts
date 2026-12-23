@@ -1,6 +1,7 @@
 import { tr } from '../utils/i18n';
 import { Command } from 'commander';
 import chalk from 'chalk';
+import { terminalData } from '../utils/terminal-text';
 import Table from 'cli-table3';
 import type { MCPTool } from '../client/mcp-client';
 import { initializeCommand, withErrorHandling } from '../utils/command-helpers';
@@ -80,7 +81,9 @@ export const toolsCommand = new Command('tools')
       );
 
       for (const [category, categoryTools] of sortedCategories) {
-        console.log(chalk.bold.green(`\n${getCategoryIcon(category)} ${category.toUpperCase()}`));
+        console.log(
+          chalk.bold.green(`\n${getCategoryIcon(category)} ${terminalData(category).toUpperCase()}`)
+        );
         console.log(chalk.gray('─'.repeat(60)));
 
         const table = new Table({
@@ -93,7 +96,7 @@ export const toolsCommand = new Command('tools')
           },
         });
 
-        categoryTools.forEach((tool) => {
+        terminalData(categoryTools).forEach((tool) => {
           table.push([chalk.white(tool.name), chalk.gray(tool.description ?? 'No description')]);
         });
 

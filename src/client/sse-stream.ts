@@ -17,6 +17,7 @@
 import { buildAuthError } from './auth-error';
 import { connectionRefusedError, describeForbiddenResponse } from './http-errors';
 import { parseSSEEvent } from './internals';
+import { fetchWithoutRedirect } from './redirects';
 import { hasErrorCauseWithCode } from '../utils/errors';
 import type {
   ChatStreamOptions,
@@ -76,7 +77,7 @@ export async function postSSE(
 
   let response: Response;
   try {
-    response = await fetch(url, { method: 'POST', headers, body });
+    response = await fetchWithoutRedirect(url, { method: 'POST', headers, body });
   } catch (error) {
     // Native fetch wraps the underlying socket error in `cause`.
     if (hasErrorCauseWithCode(error, 'ECONNREFUSED')) {

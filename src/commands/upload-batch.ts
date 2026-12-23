@@ -21,6 +21,7 @@ import { stat } from 'fs/promises';
 import * as path from 'path';
 import * as mimeTypes from 'mime-types';
 import { divider, createInfoBox } from '../utils/formatter';
+import { terminalData } from '../utils/terminal-text';
 import { initializeCommand, withErrorHandling, getErrorMessage } from '../utils/command-helpers';
 
 interface FileInfo {
@@ -237,7 +238,7 @@ export const uploadBatchCommand = new Command('upload-batch')
           { spaceId: options.spaceId, folderId: options.folderId }
         )) as BatchUploadResponse;
         batchSpinner.succeed('Batch upload completed!');
-        displayResults(result);
+        displayResults(terminalData(result));
       } catch (error: unknown) {
         batchSpinner.fail('Batch upload failed');
         // The client already shapes the common cases (auth, ECONNREFUSED)

@@ -46,11 +46,14 @@ global toggle).
 
 ## Configuration File
 
-Location: `~/.deposium/config.json` (encrypted AES-256-GCM)
+Location: `~/.deposium/config.json` (AES-256-CBC, machine-derived key)
 
 The configuration file is automatically encrypted using a machine-derived key
 (`scryptSync` with hostname + username). Existing plaintext configs are migrated
-automatically on first run (backup saved as `.plaintext.bak`).
+automatically on first run. The clear-text copy is deleted afterwards, including
+the `.plaintext.bak` file that versions before 1.9.3 left behind.
+
+The derived key is not secret, so this encryption only prevents casual reading.
 
 ### Full Example
 
@@ -110,8 +113,8 @@ export DEPOSIUM_API_KEY="YOUR_PERSONAL_USER_KEY"
 
 ### Token Storage
 
-API keys are stored in a separate encrypted file: `~/.deposium/credentials`
-(AES-256-GCM, chmod 0600). This file is separate from config to allow sharing
+API keys are stored in a separate file: `~/.deposium/credentials.json`
+(chmod 0600, same encryption as above). This file is separate from config to allow sharing
 configuration without exposing credentials.
 
 The `~/.deposium/` directory is automatically set to chmod 0700.
@@ -236,10 +239,10 @@ deposium search "query" --silent
 ### Development
 
 ```bash
-# .env.development
-DEPOSIUM_URL=http://localhost:3003
-DEPOSIUM_EDGE_URL=http://localhost:9000
-DEPOSIUM_API_KEY=dep_test_REPLACE_WITH_YOUR_USER_KEY
+# The CLI does not read .env files: export the variables in your shell.
+export DEPOSIUM_URL=http://localhost:3003
+export DEPOSIUM_EDGE_URL=http://localhost:9000
+export DEPOSIUM_API_KEY=dep_test_REPLACE_WITH_YOUR_USER_KEY
 ```
 
 ### SaaS and CI/CD

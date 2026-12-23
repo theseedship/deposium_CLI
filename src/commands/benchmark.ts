@@ -9,6 +9,7 @@ import {
   runMcpTool,
 } from '../utils/command-helpers';
 import { parseIntOrThrow } from '../utils/parsers';
+import { terminalData } from '../utils/terminal-text';
 
 /** OpenBench category information */
 interface BenchmarkCategory {
@@ -95,7 +96,7 @@ benchmarkCommand
       );
 
       // Parse and display categories nicely
-      const data = parseAPIResponse<BenchmarkListResponse>(content);
+      const data = terminalData(parseAPIResponse<BenchmarkListResponse>(content));
 
       if (options.format === 'table' && data.categories) {
         console.log(chalk.cyan('Categories:'));
@@ -155,7 +156,7 @@ benchmarkCommand
       );
 
       // Parse and display score prominently
-      const data = parseAPIResponse<BenchmarkRunResponse>(content);
+      const data = terminalData(parseAPIResponse<BenchmarkRunResponse>(content));
 
       if (options.format === 'table') {
         const scoreColor = data.score >= 0.8 ? 'green' : data.score >= 0.6 ? 'yellow' : 'red';
@@ -281,7 +282,7 @@ benchmarkCommand
       );
 
       // Parse and display results
-      const data = parseAPIResponse<BenchmarkRunResponse>(content);
+      const data = terminalData(parseAPIResponse<BenchmarkRunResponse>(content));
 
       if (options.format !== 'table') {
         formatOutput(content, options.format);
@@ -345,7 +346,7 @@ benchmarkCommand
           );
 
           if (!result.isError) {
-            const data = parseAPIResponse<BenchmarkRunResponse>(result.content);
+            const data = terminalData(parseAPIResponse<BenchmarkRunResponse>(result.content));
             results.push({
               model,
               score: data.score,

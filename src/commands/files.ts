@@ -4,6 +4,7 @@ import inquirer from 'inquirer';
 import { formatOutput } from '../utils/formatter';
 import { initializeCommand, withErrorHandling } from '../utils/command-helpers';
 import { parseOptionalInt } from '../utils/parsers';
+import { terminalData } from '../utils/terminal-text';
 
 export const filesCommand = new Command('files').description(
   'Manage documents and files (list, show, check, rm)'
@@ -124,7 +125,7 @@ filesCommand
 
       if (!options.yes) {
         // Fetch the document so the user sees what they're about to delete
-        const doc = await client.getDocument(id);
+        const doc = terminalData(await client.getDocument(id));
         console.log(chalk.bold('\n📄 About to delete:'));
         console.log(`  ID:        ${doc.id}`);
         console.log(`  File name: ${doc.file_name}`);

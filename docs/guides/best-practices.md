@@ -224,10 +224,13 @@ verify the upstream value is a user-key before plumbing it through.
 DEPOSIUM_API_KEY=your-key
 DEPOSIUM_URL=https://api.yourcompany.com
 
-# Load in scripts
-source .env
+# Load it yourself, from a file you trust
+set -a; source .env; set +a
 deposium search "query"
 ```
+
+The CLI never reads a `.env` file on its own (since 1.9.3): a file in the
+current directory could otherwise choose the server that receives your key.
 
 ### TLS Enforcement
 
@@ -245,9 +248,10 @@ deposium --insecure health
 
 ### Encrypted Configuration
 
-Configuration files (`~/.deposium/config.json`, `~/.deposium/credentials`)
-are encrypted with AES-256-GCM. API keys are stored in a separate
-`credentials` file (chmod 0600) to prevent accidental exposure.
+Configuration files (`~/.deposium/config.json`, `~/.deposium/credentials.json`)
+are encrypted with AES-256-CBC under a key derived from the hostname and
+username. This prevents casual reading, not an attacker who can read the files:
+file permissions (chmod 0600) are the protection.
 
 ---
 
