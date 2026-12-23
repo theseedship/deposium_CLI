@@ -1,119 +1,98 @@
-# Deposium CLI - Roadmap
+# Deposium CLI roadmap
 
-> Revision: 2026-11-09
+> Revised 2026-12-24, with 3.3.0. The [changelog](docs/CHANGELOG.md) lists what has shipped.
 
-Enterprise-grade CLI for Deposium MCP API. Open-source on npm: [`@deposium/cli`](https://www.npmjs.com/package/@deposium/cli).
+**Goal of the next versions:** send a whole folder, from one file to several thousand, know what it
+costs before it starts, and get documents that can be searched.
 
-## Current State
+Milestones are done in order. A milestone is finished when its check passes, not when its code is
+merged. Version numbers are targets.
 
-CLI 1.8.0 is public on npm. The 1.9.0 candidate adds live chat commands and
-roomier menus; publication is confirmed by `npm view @deposium/cli version`.
-See [qualification](docs/guides/qualification.md) for evidence and limits, and
-[the changelog](docs/CHANGELOG.md) for shipped behavior. Historical coverage
-percentages are not a current release qualification.
+| #   | Milestone               | Where        | Status      |
+| --- | ----------------------- | ------------ | ----------- |
+| 0   | Prove one real upload   | No code      | Started     |
+| 1   | Truthful uploads        | CLI 3.3.0    | Done        |
+| 2   | Searchable after upload | Server       | Started     |
+| 3   | Thousands of files      | CLI 3.3.0    | Built       |
+| 4   | Load test               | Server + CLI | Next        |
+| 5   | Files over 10 MB        | Server + CLI | Needs 2     |
+| 6   | Daily management        | CLI 3.5.0    | Independent |
+| 7   | Download                | Server + CLI | Independent |
 
-### Core Features
+## 0. Prove one real upload
 
-- MCP API integration with the authenticated public server catalogue
-- Semantic (vector), full-text (BM25), and graph search
-- Interactive chat mode with streaming via the Deposium app + HITL `--on-ambiguous`
-- Knowledge graph operations
-- Batch document uploads
-- DSPy and LeanRAG integration
+Upload one PDF, one Word file and one text file to a test space. Follow each one until `search`
+finds a sentence from it, then delete it.
 
-### Self-service management (v1.1)
+- [x] Text and Markdown, on 2026-12-24: charged the announced price, indexed about 17 seconds after
+      the upload, found by `search` within 3 minutes, and no longer found after the deletion.
+- [ ] PDF and Word.
 
-- `space` — list, show, create workspaces (delete pending server support)
-- `files` — list, show, validate, rm documents
-- `api-keys` — list, create, delete, rotate, usage stats (plan-gated)
+**Check:** the time and cost of each step are written down, and nothing is left after the deletion.
 
-### Security (completed: secure-CLI-2026)
+## 1. Truthful uploads (3.3.0)
 
-- Config obfuscated with AES-256-CBC (Conf encryptionKey, machine-derived key)
-- API key isolated in `~/.deposium/credentials` (encrypted, chmod 0600)
-- TLS enforced on non-localhost URLs (`--insecure` to override)
-- Chat streams go through the Deposium app (plan, credits, rate limits)
+- [x] A refused file makes the command fail, with a non-zero exit code.
+- [x] The default space applies to uploads, as it does to `search`.
+- [x] `--dry-run` applies the same limits as a real upload.
+- [x] Unsupported and empty files are named before anything is sent.
+- [x] `files upload` sends one file or several. `upload-batch` keeps working.
+- [x] `--format json` gives one result per file.
+- [x] `files rm` accepts several IDs.
 
-## Short-term (v1.2 candidates)
+**Check:** a script can tell from the exit code and the JSON which files were stored.
 
-- [x] **`deposium validate` command** (dossier validation) —
-      client-side shipped: types + SSE renderer + HITL form + multipart
-      upload + `validateDossier` orchestrator + `--json` mode + 79 unit
-      tests against the frozen `validate:*` event contract. End-to-end
-      integration with the live server-side macro lands once that
-      backend rolls out.
-- [ ] `files download` once the server exposes API-key auth on `/api/download/*`
-- [ ] `space delete` + `space update` once MCP exposes those operations
-- [ ] Pre-upload validation pass via `check_file` integrated into `upload-batch`
-- [x] Live slash-command completion inside Chat (1.9.0 candidate).
-- [ ] Shell-level completion for command-line arguments (separate from Chat).
-- [ ] Connector commands (`deposium connectors data.gouv.fr`, `clinical`, `notion`, `leexi`)
+## 2. Searchable after upload (server)
 
-## Medium-term (v1.2)
+- [x] An uploaded document is indexed without opening the app, when the account's automatic indexing
+      is on.
+- [ ] One request returns the indexing status of many files.
+- [ ] Sending the same file again after a lost connection creates no duplicate and no second charge.
+- [x] The credit balance and the cost of an upload can be read with an API key.
 
-- [ ] Pre/post command hooks (shell-based, JSON stdin, exit codes)
-- [ ] Project-level config (`.deposium/config.json` in project root)
-- [ ] Enhanced batch operations
-- [ ] Custom output templates
+**Check:** the scenario of milestone 0 passes from the command line alone.
 
-## Long-term (v2.0)
+## 3. Thousands of files (3.3.0)
 
-- [ ] Interactive TUI mode (full-screen interface)
-- [ ] Offline mode with local cache and sync
-- [ ] Multi-tenant management UI
-- [ ] Configuration profiles (dev/staging/prod)
-- [ ] API key rotation utilities
+- [x] `files upload ./folder`, subfolders included, sent in groups.
+- [x] Before sending: number of files, estimated cost, credit balance, and a confirmation.
+- [x] `--max-cost` stops before a budget is exceeded.
+- [x] A local journal: the same command after an interruption sends only what is missing.
+- [x] When credits run out, the upload stops cleanly and resumes after a top-up.
+- [x] Files already sent are recognized by their content.
+- [x] Retries follow the delay the server asks for.
+- [ ] `--wait` follows the indexing until the end.
+- [x] A final report: sent, already there, refused and why.
 
----
+**Check:** 1,000 files, interrupted twice, end with 1,000 documents, no duplicate and the announced
+cost.
 
-## Environment Variables
+## 4. Load test
 
-| Variable            | Description                          | Default                   |
-| ------------------- | ------------------------------------ | ------------------------- |
-| `DEPOSIUM_API_KEY`  | API authentication key               | -                         |
-| `DEPOSIUM_URL`      | Deposium server URL                  | `https://app.deposium.ai` |
-| `DEPOSIUM_EDGE_URL` | Own Edge gateway for chat (optional) | -                         |
-| `DEPOSIUM_INSECURE` | Allow HTTP to non-localhost (`true`) | `false`                   |
-| `DEPOSIUM_TENANT`   | Default tenant ID                    | -                         |
-| `DEPOSIUM_SPACE`    | Default space ID                     | -                         |
+100, then 1,000, then 5,000 files on a test server.
 
-> `DEPOSIUM_MCP_URL` and `DEPOSIUM_MCP_DIRECT_URL` are deprecated.
+**Check:** no file is lost or left without a status, and another account's single file is still
+indexed in a normal time.
 
----
+## 5. Files over 10 MB
 
-## Testing Strategy
+- [ ] Send large files without loading them in memory, up to the limit of the server.
 
-### Unit Tests
+**Check:** a 100 MB file is sent, and memory use stays flat.
 
-```
-src/__tests__/
-  auth.test.ts              # Authentication module
-  config.test.ts            # Configuration + encryption + credentials
-  formatter.test.ts         # Output formatting
-  mcp-client.test.ts        # API client + SSE streaming + 429
-  command-helpers.test.ts   # Command initialization + error handling
-```
+## 6. Daily management (3.5.0)
 
-### Integration Tests
+- [ ] `space delete`, with the name typed as confirmation.
+- [ ] `space members`: list, add, change a role, remove.
+- [ ] Completion with Tab for bash, zsh, fish and PowerShell.
+- [ ] Profiles: several servers or accounts, chosen with `--profile`.
 
-```
-src/__tests__/commands/
-  search.test.ts      # Search command
-  health.test.ts      # Health check
-  config.test.ts      # Config subcommands
-  tools.test.ts       # Tools listing
-```
+## 7. Download
 
-### Running Tests
+- [ ] The server accepts an API key for downloads.
+- [ ] `files download`, for one file or a whole space.
 
-```bash
-npm test               # All tests (429)
-npm run test:coverage  # With coverage
-npm run test:watch     # Watch mode
-```
+## Ideas, not planned
 
----
-
-## Changelog
-
-See [docs/CHANGELOG.md](docs/CHANGELOG.md) for version history.
+Connector commands, hooks before and after a command, a configuration file per project, output
+templates, a full-screen interface, an offline mode.
