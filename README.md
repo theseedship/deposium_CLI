@@ -43,17 +43,16 @@ Detailed documentation is available in the `docs/` directory:
 | **[api-keys](docs/commands/api-keys.md)**                     | Manage server-side API keys                    |
 | **[ask](docs/commands/ask.md)**                               | Ask one question, with sources                 |
 | **[auth](docs/commands/auth.md)**                             | Authenticate the CLI (local store)             |
-| **[benchmark](docs/commands/benchmark.md)**                   | Run LLM benchmarks (OpenBench)                 |
 | **[call](docs/commands/call.md)**                             | Call one MCP tool from a script                |
 | **[chat](docs/commands/chat.md)**                             | Interactive AI chat mode                       |
 | **[compound](docs/commands/compound.md)**                     | Multi-tool logic and reasoning                 |
 | **[config](docs/commands/config.md)**                         | CLI configuration management                   |
-| **[corpus](docs/commands/corpus.md)**                         | Corpus stats and evaluation                    |
+| **[corpus](docs/commands/corpus.md)**                         | Document counts, evaluation and freshness      |
 | **[dspy](docs/commands/dspy.md)**                             | Query intent diagnostics (routing is internal) |
 | **[duckdb](docs/commands/duckdb.md)**                         | Server-internal database operations            |
 | **[evaluate](docs/commands/evaluate.md)**                     | Metrics, dashboards, and feedback              |
 | **[files](docs/commands/files.md)**                           | Manage documents (list/show/check/rm)          |
-| **[graph](docs/commands/graph.md)**                           | Graph analysis and traversal                   |
+| **[graph](docs/commands/graph.md)**                           | Entities, relations and paths                  |
 | **[health](docs/commands/health.md)**                         | System health and connectivity                 |
 | **[intelligence](docs/commands/intelligence.md)**             | AI query analysis and hints                    |
 | **[leanrag](docs/commands/leanrag.md)**                       | LeanRAG (disabled on the server today)         |

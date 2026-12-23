@@ -1,143 +1,103 @@
-> Revision: 15/02/2025
-
 # Graph Command
 
-The `graph` command provides network analysis and graph traversal capabilities.
+The `graph` command explores the entities found in your documents and the relations
+between them. It works in the spaces shared with you too.
 
 ## Usage
 
 ```bash
-deposium graph [command] [options]
+deposium graph <command> [options]
 ```
+
+Give an entity by its name or its ID. When several entities carry the same name, the
+command says which one it read and lists the IDs of the others. An unknown entity is an
+error (exit code 1).
+
+Every command takes:
+
+- `-s, --space <id>`: Space ID or name.
+- `-f, --format <type>`: `table` (default) or `json`. JSON holds every field the server
+  returns.
 
 ## Subcommands
 
 ### `search`
 
-Search entities by pattern in the knowledge graph.
+Find entities whose name contains a text. The server returns at most 20 entities.
 
 ```bash
-deposium graph search <pattern> [options]
+deposium graph search irrigation --space Garden
 ```
 
-**Arguments:**
+### `neighbors`
 
-- `pattern`: Entity search pattern.
-
-**Options:**
-
-- `-t, --tenant <id>`: Tenant ID.
-- `-s, --space <id>`: Space ID.
-- `--limit <number>`: Max results (default: `50`).
-- `-f, --format <type>`: Output format (`json` or `table`).
-
-### `analyze`
-
-Centrality, community or importance of one node.
+List the relations around an entity.
 
 ```bash
-deposium graph analyze <node-id> [options]
+deposium graph neighbors "Drip irrigation" --type uses,causes
 ```
 
-**Options:**
+- `-k, --hops <number>`: Distance from the entity, 1 to 3 (default: `1`).
+- `--type <types>`: Only these relation types, separated by commas. The distance is then 1.
 
-- `-t, --tenant <id>`: Tenant ID.
-- `-s, --space <id>`: Space ID.
-- `--type <type>`: `centrality` (default), `community` or `importance`.
-- `-f, --format <type>`: Output format (`json` or `table`).
+The output says when the server holds more relations than it returned. `khop` is an alias.
 
 ### `path`
 
-Find the optimal path between two entities.
+Find the shortest paths between two entities.
 
 ```bash
-deposium graph path <from-id> <to-id> [options]
+deposium graph path "Drip irrigation" "Water cost" --max-hops 4
 ```
 
-**Arguments:**
+- `--max-hops <number>`: Longest path searched, 1 to 10 (default: `5`).
 
-- `from-id`: Start node ID.
-- `to-id`: End node ID.
+Each path is one line. The arrows follow the direction of the stored relations:
 
-**Options:**
+```text
+Drip irrigation —[uses]→ Pump ←[increases]— Water cost
+```
 
-- `-t, --tenant <id>`: Tenant ID.
-- `-s, --space <id>`: Space ID.
-- `-f, --format <type>`: Output format.
+`variable-path` is an alias.
 
-### `multihop`
+### `chain`
 
-Multi-hop queries with Kleene+ patterns for complex relationship traversal.
+Follow causes and effects from an entity.
 
 ```bash
-deposium graph multihop [options]
+deposium graph chain "Drought" --max-hops 3
 ```
 
-**Options:**
+- `--max-hops <number>`: Longest chain, 1 to 10 (default: `3`).
+- `--type <types>`: Follow only these relation types, separated by commas.
 
-- `-t, --tenant <id>`: Tenant ID.
-- `-s, --space <id>`: Space ID.
-- `--source-pattern <pattern>`: Source entity pattern.
-- `--target-pattern <pattern>`: Target entity pattern.
-- `--min-hops <number>`: Minimum hops (default: `1`).
-- `--max-hops <number>`: Maximum hops (default: `5`).
-- `--edge-filters <json>`: Edge filters as JSON.
-- `--limit <number>`: Max results (default: `100`).
-- `-f, --format <type>`: Output format.
+### `rank`
 
-### `variable-path`
-
-Variable-length path finding (1..n hops).
+Rank the most central entities of a space.
 
 ```bash
-deposium graph variable-path <from-id> <to-id> [options]
+deposium graph rank --by betweenness --limit 5
 ```
 
-**Arguments:**
-
-- `from-id`: Start node ID.
-- `to-id`: End node ID.
-
-**Options:**
-
-- `-t, --tenant <id>`: Tenant ID.
-- `-s, --space <id>`: Space ID.
-- `--min-hops <number>`: Minimum hops (default: `1`).
-- `--max-hops <number>`: Maximum hops (default: `10`).
-- `--avoid-cycles`: Avoid cycles in paths.
-- `-f, --format <type>`: Output format.
-
-### `khop`
-
-K-hop neighborhood analysis around a node.
-
-```bash
-deposium graph khop <node-id> [options]
-```
-
-**Arguments:**
-
-- `node-id`: Center node ID.
-
-**Options:**
-
-- `-t, --tenant <id>`: Tenant ID.
-- `-s, --space <id>`: Space ID.
-- `-k, --hops <number>`: Number of hops (default: `3`).
-- `--include-properties`: Include node properties in output.
-- `-f, --format <type>`: Output format.
+- `--by <measure>`: `closeness` (default) for the entities nearest to all others,
+  `betweenness` for the entities that link groups together.
+- `--limit <number>`: Entities listed, 1 to 100 (default: `10`).
 
 ### `components`
 
-Find strongly connected components in the graph.
+List the groups of entities linked together by any chain of relations. A group is not a
+topic.
 
 ```bash
-deposium graph components [options]
+deposium graph components --space Garden
 ```
 
-**Options:**
+- `--limit <number>`: Groups listed, 1 to 100 (default: `20`).
 
-- `-t, --tenant <id>`: Tenant ID.
-- `-s, --space <id>`: Space ID.
-- `--min-size <number>`: Minimum component size (default: `2`).
-- `-f, --format <type>`: Output format.
+## Removed in 3.0.0
+
+| Before                                    | Now                                  |
+| ----------------------------------------- | ------------------------------------ |
+| `graph analyze <node-id>`                 | `graph rank` and `graph neighbors`   |
+| `graph multihop --source-pattern <x>`     | `graph chain <x>` or `graph path`    |
+| `search --limit`, `components --min-size` | No replacement: the server sets them |

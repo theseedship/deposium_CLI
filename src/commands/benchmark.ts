@@ -2,7 +2,9 @@ import { Command } from 'commander';
 import chalk from 'chalk';
 import { formatOutput, safeParseJSON, parseAPIResponse } from '../utils/formatter';
 import {
+  commandProgress,
   initializeCommand,
+  isJson,
   withErrorHandling,
   getErrorMessage,
   resolveSpace,
@@ -78,9 +80,9 @@ benchmarkCommand
   .option('--silent', 'Suppress progress messages')
   .action(
     withErrorHandling(async (options) => {
-      const { client } = await initializeCommand();
+      const { client } = await initializeCommand({ machineReadable: isJson(options) });
 
-      if (!options.silent) {
+      if (commandProgress(options)) {
         console.log(chalk.bold('\n📋 Available OpenBench Categories\n'));
       }
 
@@ -92,7 +94,7 @@ benchmarkCommand
         },
         // Original site said "Failed to list benchmarks:" — helper rewords
         // to the canonical "❌ <label> failed:" shape used everywhere else.
-        { label: 'Benchmark listing', spinner: !options.silent }
+        { label: 'Benchmark listing', spinner: commandProgress(options) }
       );
 
       // Parse and display categories nicely
@@ -132,9 +134,9 @@ benchmarkCommand
   .option('--silent', 'Suppress progress messages')
   .action(
     withErrorHandling(async (options) => {
-      const { client } = await initializeCommand();
+      const { client } = await initializeCommand({ machineReadable: isJson(options) });
 
-      if (!options.silent) {
+      if (commandProgress(options)) {
         console.log(chalk.bold('\n🏃 Running OpenBench Benchmark\n'));
         console.log(chalk.gray(`  Category: ${options.category}`));
         console.log(chalk.gray(`  Provider: ${options.provider}`));
@@ -152,7 +154,7 @@ benchmarkCommand
           sample_limit: parseIntOrThrow(options.samples, '--samples'),
           use_cache: options.cache !== false,
         },
-        { label: 'Benchmark', spinner: !options.silent }
+        { label: 'Benchmark', spinner: commandProgress(options) }
       );
 
       // Parse and display score prominently
@@ -202,10 +204,10 @@ benchmarkCommand
   .option('--silent', 'Suppress progress messages')
   .action(
     withErrorHandling(async (options) => {
-      const { config, client } = await initializeCommand();
+      const { config, client } = await initializeCommand({ machineReadable: isJson(options) });
       const { tenantId, spaceId } = await resolveSpace(client, options, config);
 
-      if (!options.silent) {
+      if (commandProgress(options)) {
         console.log(chalk.bold('\n🔬 Evaluating Corpus Quality\n'));
         console.log(chalk.gray(`  Tenant: ${tenantId}`));
         console.log(chalk.gray(`  Space: ${spaceId}\n`));
@@ -262,7 +264,7 @@ benchmarkCommand
             relevant_docs: ['Expected relevant document content'],
           },
         ];
-        console.log(
+        console.error(
           chalk.yellow('⚠️  No queries provided, using example. Use --queries to specify.')
         );
       }
@@ -278,7 +280,7 @@ benchmarkCommand
           model: options.model,
           sample_limit: parseIntOrThrow(options.samples, '--samples'),
         },
-        { label: 'Corpus evaluation', spinner: !options.silent }
+        { label: 'Corpus evaluation', spinner: commandProgress(options) }
       );
 
       // Parse and display results
@@ -306,11 +308,11 @@ benchmarkCommand
   .option('--silent', 'Suppress progress messages')
   .action(
     withErrorHandling(async (options) => {
-      const { client } = await initializeCommand();
+      const { client } = await initializeCommand({ machineReadable: isJson(options) });
 
       const models = options.models.split(',').map((m: string) => m.trim());
 
-      if (!options.silent) {
+      if (commandProgress(options)) {
         console.log(chalk.bold('\n🔄 Comparing Models\n'));
         console.log(chalk.gray(`  Category: ${options.category}`));
         console.log(chalk.gray(`  Models: ${models.join(', ')}\n`));
@@ -320,7 +322,7 @@ benchmarkCommand
 
       for (const model of models) {
         try {
-          if (!options.silent) {
+          if (commandProgress(options)) {
             console.log(chalk.cyan(`  Running benchmark for ${model}...`));
           }
 
@@ -354,12 +356,17 @@ benchmarkCommand
             });
           }
         } catch (error: unknown) {
-          console.log(chalk.yellow(`  ⚠️  ${model}: ${getErrorMessage(error)}`));
+          console.error(chalk.yellow(`  ⚠️  ${model}: ${getErrorMessage(error)}`));
         }
       }
 
       // Sort by score and display comparison
       results.sort((a, b) => b.score - a.score);
+
+      if (isJson(options)) {
+        console.log(JSON.stringify(results, null, 2));
+        return;
+      }
 
       console.log(chalk.bold('\n📊 Comparison Results\n'));
       console.log(
@@ -382,9 +389,5 @@ benchmarkCommand
           `  ${rank}.  ${r.model.padEnd(30)}  ${chalk[scoreColor](scoreStr.padStart(6))}  ${r.duration?.toFixed(2) || 'N/A'}s`
         );
       });
-
-      if (options.format === 'json') {
-        console.log('\n' + JSON.stringify(results, null, 2));
-      }
     })
   );

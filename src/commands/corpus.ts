@@ -1,15 +1,51 @@
 import { Command } from 'commander';
 import chalk from 'chalk';
-import { formatOutput, safeParseJSON } from '../utils/formatter';
+import { formatOutput } from '../utils/formatter';
 import {
   commandProgress,
   initializeCommand,
+  replacedCommand,
   withErrorHandling,
   resolveSpace,
   runMcpTool,
 } from '../utils/command-helpers';
-import { corpusCounts, corpusStatsRequest } from '../utils/document-tools';
-import { parseIntOrThrow, parseFloatOrThrow } from '../utils/parsers';
+import {
+  corpusCounts,
+  corpusEvaluation,
+  corpusEvaluationRequest,
+  corpusFreshness,
+  corpusStatsRequest,
+} from '../utils/document-tools';
+import { tr } from '../utils/i18n';
+import { parseFloatOrThrow } from '../utils/parsers';
+import { terminalText } from '../utils/terminal-text';
+
+/** Scores first, then what the judge wrote. `--format json` has the method and its limits. */
+function printEvaluation(evaluation: Record<string, unknown>): void {
+  const basis = evaluation.evaluation_basis as
+    { evaluated_documents?: number; query?: string } | undefined;
+  const analysis = evaluation.detailed_analysis as Record<string, string[]> | undefined;
+  formatOutput({
+    overall_quality: evaluation.overall_quality,
+    relevance_score: evaluation.relevance_score,
+    context_precision: evaluation.context_precision,
+    judged_extracts: basis?.evaluated_documents ?? null,
+    judged_for: basis?.query ?? null,
+  });
+  const sections: Array<[string, unknown]> = [
+    ['Strengths', analysis?.strengths],
+    ['Weaknesses', analysis?.weaknesses],
+    ['Recommendations', evaluation.recommendations],
+  ];
+  for (const [title, items] of sections) {
+    if (!Array.isArray(items) || items.length === 0) continue;
+    console.log(chalk.bold(tr(title)));
+    for (const item of items) console.log(`  - ${terminalText(String(item))}`);
+  }
+  console.log(
+    chalk.gray(tr('\nA model judged a few extracts for one automatic query, not the whole space.'))
+  );
+}
 
 export const corpusCommand = new Command('corpus')
   .description('Corpus statistics and evaluation')
@@ -35,125 +71,37 @@ export const corpusCommand = new Command('corpus')
   )
   .addCommand(
     new Command('evaluate')
-      .description('Evaluate corpus quality with LLM-as-judge')
-      .option('-t, --tenant <id>', 'Tenant ID')
+      .description('Let a model judge a few extracts of a space')
       .option('-s, --space <id>', 'Space ID or name')
-      .option(
-        '--metric <name>',
-        // Backend `corpusEvaluateSchema.metrics` enum. `coherence`
-        // was advertised here but is not a valid backend metric —
-        // dropped. Sent as a one-element array so the schema is satisfied
-        // whether the user passes one metric or omits the flag.
-        'Evaluation metric (relevance|faithfulness|answer_relevancy|context_recall|context_precision|diversity|coverage|freshness|currency)'
-      )
       .option('-f, --format <type>', 'Output format (json|table)', 'table')
       .action(
         withErrorHandling(async (options) => {
-          const { config, client } = await initializeCommand({
-            machineReadable: options.format?.toLowerCase() === 'json',
+          const progress = commandProgress(options);
+          const { config, client } = await initializeCommand({ machineReadable: !progress });
+          const { spaceId } = await resolveSpace(client, options, config);
+          if (progress) console.log(chalk.bold('\n🎯 Evaluating Corpus Quality...\n'));
+
+          const content = await runMcpTool(client, ...corpusEvaluationRequest(spaceId), {
+            label: 'Evaluation',
+            spinner: progress,
           });
-          const { tenantId, spaceId } = await resolveSpace(client, options, config);
-
-          if (commandProgress(options))
-            console.log(chalk.bold('\n🎯 Evaluating Corpus Quality...\n'));
-
-          const content = await runMcpTool(
-            client,
-            'corpus_evaluate',
-            {
-              tenant_id: tenantId,
-              space_id: spaceId,
-              // Schema expects `metrics: string[]`, not singular `metric`.
-              metrics: [options.metric ?? 'relevance'],
-            },
-            { label: 'Evaluation', spinner: commandProgress(options) }
-          );
-
-          formatOutput(content, options.format);
+          const evaluation = corpusEvaluation(content);
+          if (progress) printEvaluation(evaluation);
+          else formatOutput(evaluation, options.format);
         })
       )
   )
   .addCommand(
-    new Command('improve')
-      .description('Get improvement suggestions for corpus')
-      .option('-t, --tenant <id>', 'Tenant ID')
+    new Command('freshness')
+      .description('Show when the files of a space were added')
       .option('-s, --space <id>', 'Space ID or name')
-      .requiredOption(
-        '--type <improvement_type>',
-        // Backend `corpusImproveSchema.improvement_type` enum. The old
-        // `--focus` flag mapped to nothing — every invocation 400'd on
-        // `improvement_type: Required`.
-        'Improvement type (add_missing_topics|remove_duplicates|enhance_metadata|optimize_chunking|improve_embeddings|update_stale_content|diversify_sources)'
-      )
-      .option(
-        '--evaluation-results <json>',
-        'Prior corpus_evaluate output (JSON). Backend schema marks this required — chain with `corpus evaluate --format json`.'
-      )
       .option('-f, --format <type>', 'Output format (json|table)', 'table')
       .action(
         withErrorHandling(async (options) => {
-          const { config, client } = await initializeCommand({
-            machineReadable: options.format?.toLowerCase() === 'json',
-          });
-          const { tenantId, spaceId } = await resolveSpace(client, options, config);
-
-          if (commandProgress(options))
-            console.log(chalk.bold('\n💡 Analyzing corpus improvements...\n'));
-
-          const evaluationResults = options.evaluationResults
-            ? safeParseJSON<unknown>(options.evaluationResults, '--evaluation-results')
-            : {};
-
-          const content = await runMcpTool(
-            client,
-            'corpus_improve',
-            {
-              tenant_id: tenantId,
-              space_id: spaceId,
-              improvement_type: options.type,
-              evaluation_results: evaluationResults,
-            },
-            { label: 'Improvement analysis', spinner: commandProgress(options) }
-          );
-
-          formatOutput(content, options.format);
-        })
-      )
-  )
-  .addCommand(
-    new Command('eval-snapshot')
-      .alias('realtime-eval') // kept for back-compat — the call is still a one-shot snapshot
-      .description('Snapshot corpus evaluation (one-shot — no recurring stream)')
-      .option('-t, --tenant <id>', 'Tenant ID')
-      .option('-s, --space <id>', 'Space ID or name')
-      .option(
-        '--interval <seconds>',
-        'Window size in seconds the server uses for the snapshot (not a poll interval — the CLI calls once)',
-        '300'
-      )
-      .option('-f, --format <type>', 'Output format (json|table)', 'table')
-      .action(
-        withErrorHandling(async (options) => {
-          const { config, client } = await initializeCommand({
-            machineReadable: options.format?.toLowerCase() === 'json',
-          });
-          const { tenantId, spaceId } = await resolveSpace(client, options, config);
-
-          if (commandProgress(options))
-            console.log(chalk.bold('\n⚡ Fetching evaluation snapshot...\n'));
-
-          const content = await runMcpTool(
-            client,
-            'corpus_realtime_eval',
-            {
-              tenant_id: tenantId,
-              space_id: spaceId,
-              evaluation_interval: parseIntOrThrow(options.interval, '--interval'),
-            },
-            { label: 'Evaluation snapshot', spinner: commandProgress(options) }
-          );
-
-          formatOutput(content, options.format);
+          const progress = commandProgress(options);
+          const { config, client } = await initializeCommand({ machineReadable: !progress });
+          const { spaceId } = await resolveSpace(client, options, config);
+          formatOutput(await corpusFreshness(client, spaceId), options.format);
         })
       )
   )
@@ -201,85 +149,23 @@ export const corpusCommand = new Command('corpus')
 
           formatOutput(content, options.format);
         })
-      )
+      ),
+    { hidden: true }
+  )
+  .addCommand(replacedCommand('improve', 'corpus improve is replaced by corpus evaluate.'), {
+    hidden: true,
+  })
+  .addCommand(
+    replacedCommand(
+      'eval-snapshot',
+      'corpus eval-snapshot only counted RSS feeds. Use corpus stats or corpus evaluate.'
+    ).alias('realtime-eval'),
+    { hidden: true }
   )
   .addCommand(
-    new Command('freshness')
-      .description('Check how fresh the corpus is')
-      .option('-t, --tenant <id>', 'Tenant ID')
-      .option('-s, --space <id>', 'Space ID or name')
-      .option('--no-check-sources', 'Skip the check of external sources')
-      .option('-f, --format <type>', 'Output format (json|table)', 'table')
-      .action(
-        withErrorHandling(async (options) => {
-          const { config, client } = await initializeCommand({
-            machineReadable: options.format?.toLowerCase() === 'json',
-          });
-          const { tenantId, spaceId } = await resolveSpace(client, options, config);
-
-          if (commandProgress(options))
-            console.log(chalk.bold('\n🆕 Checking corpus freshness...\n'));
-
-          const content = await runMcpTool(
-            client,
-            'corpus_freshness',
-            {
-              tenant_id: tenantId,
-              space_id: spaceId,
-              check_sources: options.checkSources,
-            },
-            { label: 'Freshness check', spinner: commandProgress(options) }
-          );
-
-          formatOutput(content, options.format);
-        })
-      )
-  )
-  .addCommand(
-    new Command('drift')
-      .description('Detect concept drift over time')
-      .option('-t, --tenant <id>', 'Tenant ID')
-      .option('-s, --space <id>', 'Space ID or name')
-      .option(
-        '--time-window <days>',
-        // Backend schema has no `time_window_days` — it takes an
-        // absolute `baseline_date` (ISO string). Convert the flag by
-        // subtracting N days from `now` on the client.
-        'Baseline is N days before today',
-        '30'
-      )
-      .option('--sensitivity <level>', 'Drift sensitivity (low|medium|high)', 'medium')
-      .option('-f, --format <type>', 'Output format (json|table)', 'table')
-      .action(
-        withErrorHandling(async (options) => {
-          const { config, client } = await initializeCommand({
-            machineReadable: options.format?.toLowerCase() === 'json',
-          });
-          const { tenantId, spaceId } = await resolveSpace(client, options, config);
-
-          if (commandProgress(options))
-            console.log(chalk.bold('\n📉 Detecting concept drift...\n'));
-
-          // Compute `baseline_date` from `--time-window <days>`. Backend
-          // reads ISO strings; use YYYY-MM-DD for stability across TZs.
-          const days = parseIntOrThrow(options.timeWindow, '--time-window');
-          const baselineDate = new Date(Date.now() - days * 24 * 60 * 60 * 1000)
-            .toISOString()
-            .slice(0, 10);
-
-          const content = await runMcpTool(
-            client,
-            'corpus_drift',
-            {
-              tenant_id: tenantId,
-              space_id: spaceId,
-              baseline_date: baselineDate,
-              sensitivity: options.sensitivity,
-            },
-            { label: 'Drift detection', spinner: commandProgress(options) }
-          );
-
-          formatOutput(content, options.format);
-        })
-      )
+    replacedCommand(
+      'drift',
+      'corpus drift is removed: the server returned a fixed score and measured nothing.'
+    ),
+    { hidden: true }
   );

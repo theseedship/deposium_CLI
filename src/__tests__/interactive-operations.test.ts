@@ -69,6 +69,32 @@ describe('public interactive operations', () => {
     expect(table).toContain('13');
     expect(table).not.toContain('46');
   });
+  test('the graph entries of the menu read shared spaces and take a name', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    const callTool = vi.fn().mockResolvedValue({ content: [{ type: 'text', text: '{}' }] });
+    const listSpaces = vi.fn().mockResolvedValue([{ id: 'space-a', name: 'Garden' }]);
+    const client = { callTool, listSpaces } as unknown as MCPClient;
+    vi.spyOn(helpers, 'initializeCommand').mockResolvedValue({ client, config: {} } as never);
+    for (const answer of [
+      { command: 'advanced' },
+      { action: 'components' },
+      { space: 'space-a' },
+      { command: 'advanced' },
+      { action: 'neighbors' },
+      { space: 'space-a' },
+      { value: 'Ada' },
+      { command: 'exit' },
+    ])
+      vi.mocked(inquirer.prompt).mockResolvedValueOnce(answer);
+    await startInteractive();
+    expect(callTool.mock.calls.map(([tool, args]) => [tool, args])).toEqual([
+      ['deposium_graph', { operation: 'components', spaces: ['space-a'] }],
+      [
+        'deposium_graph',
+        { operation: 'neighbors', start_entity: 'Ada', max_hops: 1, spaces: ['space-a'] },
+      ],
+    ]);
+  });
   test('a failed catalogue does not select default or broaden scope', async () => {
     const client = { listSpaces: vi.fn().mockRejectedValue(new Error('offline')) };
     await expect(interactiveScope(client as unknown as MCPClient, {})).rejects.toThrow('offline');

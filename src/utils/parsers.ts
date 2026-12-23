@@ -39,6 +39,19 @@ export function parseIntOrThrow(input: string | undefined, optionName: string): 
   return Number.parseInt(input, 10);
 }
 
+/** `parseIntOrThrow`, refusing a value the server would silently bring back into its range. */
+export function parseIntInRange(
+  input: string | undefined,
+  optionName: string,
+  min: number,
+  max: number
+): number {
+  const value = parseIntOrThrow(input, optionName);
+  if (value < min || value > max)
+    throw new Error(`${optionName} must be between ${min} and ${max} (got: ${value}).`);
+  return value;
+}
+
 /**
  * `parseIntOrThrow` variant for optional integers — returns `undefined`
  * when the input is `undefined`, throws on a present-but-invalid value.

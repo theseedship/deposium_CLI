@@ -1,5 +1,32 @@
 # Changelog
 
+## 3.0.0 — Graph and corpus commands that read shared spaces
+
+### Fixed
+
+- `graph` and `corpus evaluate` read the spaces shared with you. They showed an empty graph and 0 documents.
+- `--format json` prints the data alone for `graph`, `api-keys` and `benchmark` too. A title came first, so `jq` failed. The notes of 2.0.0 wrongly said this was done for every command.
+- `corpus freshness` uses the dates the files were added. The server used today's date when it had none, so old files showed an age of 0 hours.
+
+### Changed
+
+- `graph` commands take the name of an entity as well as its ID. An unknown entity is an error.
+- `graph khop` becomes `graph neighbors`, 1 hop by default and 3 at most. `graph variable-path` becomes `graph path`. The old names still work.
+- `graph search` and `graph components` print readable rows; paths print as one line each.
+- `corpus freshness` returns `files`, `oldest_added`, `newest_added`, `median_age_days` and `added_last_30_days`.
+- `corpus evaluate` shows the query the server judged the extracts for.
+- `corpus monitor` and `benchmark` are hidden from the help. The server does not reach the service that `benchmark` needs.
+
+### Added
+
+- `graph chain` follows causes and effects from an entity.
+- `graph rank` lists the most central entities.
+
+### Breaking
+
+- Removed, with a message that names the replacement: `graph analyze`, `graph multihop`, `corpus improve`, `corpus eval-snapshot` and `corpus drift`. The last one returned a fixed score.
+- Removed options: `graph search --limit`, `graph components --min-size`, `graph khop --include-properties`, `graph variable-path --min-hops` and `--avoid-cycles`, `corpus evaluate --metric`, `corpus freshness --no-check-sources`, and `--tenant` on these commands.
+
 ## 2.0.0 — Correct counts, plain JSON, space names
 
 ### Breaking
