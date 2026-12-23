@@ -801,6 +801,45 @@ describe('MCPClient', () => {
       }
     });
 
+    test('should use the CLI route of the app with viaApp=true', async () => {
+      mockFetchSSE(makeSSE([{ event: 'done', data: { total_duration_ms: 50, tools_called: [] } }]));
+      await new MCPClient('http://localhost:3000', 'api-key').chatStream(
+        'https://app.example.test/',
+        'hi',
+        { viaApp: true, onToken: () => {} }
+      );
+      expect(fetchSpy.mock.calls[0][0]).toBe('https://app.example.test/api/cli/chat-stream');
+    });
+
+    test.each([
+      {
+        name: 'missing credits',
+        status: 402,
+        body: { error: 'Insufficient credits', code: 'INSUFFICIENT_CREDITS' },
+        shown: 'Not enough credits (402)',
+        hidden: 'Insufficient credits',
+      },
+      {
+        name: 'too many chats at once',
+        status: 429,
+        body: {
+          code: 'CHAT_CAPACITY_EXCEEDED',
+          message: 'Too many concurrent chats (2). Your plan allows 2 simultaneous chats.',
+        },
+        shown: 'Your plan allows 2 simultaneous chats.',
+        hidden: 'Retry after',
+      },
+    ])('should explain a refusal for $name', async ({ status, body, shown, hidden }) => {
+      fetchSpy = vi
+        .spyOn(globalThis, 'fetch')
+        .mockResolvedValue(new Response(JSON.stringify(body), { status }));
+      const failure = await new MCPClient('http://localhost:3000', 'api-key')
+        .chatStream('https://app.example.test', 'hi', { viaApp: true, onToken: () => {} })
+        .catch((error: Error) => error.message);
+      expect(failure).toContain(shown);
+      expect(failure).not.toContain(hidden);
+    });
+
     test('should default Retry-After to 60 seconds when header missing', async () => {
       fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
         ok: false,

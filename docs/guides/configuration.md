@@ -15,7 +15,7 @@ effective language, safe service origins and the configured space's access state
 
 ## Which URL does the CLI use?
 
-The CLI uses the Deposium app API for login, search, and other commands. Chat streaming uses the Edge gateway. Both addresses are built in for SaaS; you do not need to enter either one. An MCP integration URL for another client is a separate endpoint and is not a value for `DEPOSIUM_URL`. See the [auth command](../commands/auth.md) for login and the [chat command](../commands/chat.md) for chat modes.
+The CLI uses the Deposium app API for login, search, chat, and other commands. Its address is built in for SaaS; you do not need to enter it. An MCP integration URL for another client is a separate endpoint and is not a value for `DEPOSIUM_URL`. See the [auth command](../commands/auth.md) for login and the [chat command](../commands/chat.md) for chat modes.
 
 ## Configuration Priority
 
@@ -28,15 +28,15 @@ Settings are loaded in this order (later sources override earlier):
 
 ## Environment Variables
 
-| Variable             | Description                                            | Default                    | Example                 |
-| -------------------- | ------------------------------------------------------ | -------------------------- | ----------------------- |
-| `DEPOSIUM_API_KEY`   | API authentication key (user-key)                      | -                          | `dep_live_...`          |
-| `DEPOSIUM_URL`       | Deposium server URL                                    | `https://app.deposium.ai`  | `http://localhost:3003` |
-| `DEPOSIUM_EDGE_URL`  | Edge Runtime gateway URL (chat streaming)              | `https://edge.deposium.ai` | `http://localhost:9000` |
-| `DEPOSIUM_INSECURE`  | Allow HTTP to non-localhost (`true`)                   | `false`                    | `true`                  |
-| `DEPOSIUM_TENANT`    | Default tenant ID                                      | -                          | `tenant-123`            |
-| `DEPOSIUM_SPACE`     | Default space ID                                       | -                          | `space-456`             |
-| `DEPOSIUM_NO_UPDATE` | Skip the interactive startup update check (CLI 1.6.0+) | `false`                    | `1`                     |
+| Variable             | Description                                            | Default                   | Example                 |
+| -------------------- | ------------------------------------------------------ | ------------------------- | ----------------------- |
+| `DEPOSIUM_API_KEY`   | API authentication key (user-key)                      | -                         | `dep_live_...`          |
+| `DEPOSIUM_URL`       | Deposium server URL                                    | `https://app.deposium.ai` | `http://localhost:3003` |
+| `DEPOSIUM_EDGE_URL`  | Your own Edge gateway for chat, instead of the app     | -                         | `http://localhost:9000` |
+| `DEPOSIUM_INSECURE`  | Allow HTTP to non-localhost (`true`)                   | `false`                   | `true`                  |
+| `DEPOSIUM_TENANT`    | Default tenant ID                                      | -                         | `tenant-123`            |
+| `DEPOSIUM_SPACE`     | Default space ID                                       | -                         | `space-456`             |
+| `DEPOSIUM_NO_UPDATE` | Skip the interactive startup update check (CLI 1.6.0+) | `false`                   | `1`                     |
 
 Output format and silent mode are per-invocation: pass `--format
 json|table|markdown` and `--silent` on each command (there is no
@@ -82,7 +82,7 @@ Keys accepted by `deposium config set` (kebab-case on input, stored internally a
 
 > **Note:** `mcp-url` is a deprecated alias for `deposium-url` — still accepted for backwards compatibility.
 >
-> The Edge Runtime URL (`DEPOSIUM_EDGE_URL` env var, used by chat streaming) is configurable **only via environment variable**, not via `deposium config set`. Login and API-key validation use the app URL.
+> Chat uses the app URL, unless `DEPOSIUM_EDGE_URL` names your own Edge gateway. This setting is configurable **only via environment variable**, not via `deposium config set`. The former public gateway `https://edge.deposium.ai` is ignored. Login and API-key validation always use the app URL.
 
 ### Managing Configuration
 
@@ -182,7 +182,7 @@ deposium search "query" --tenant other-tenant --space other-space
 
 ### Older CLI versions and local development
 
-CLI versions through `1.5.1` predate the SaaS URL defaults. If you must use an older version against SaaS, set `DEPOSIUM_URL=https://app.deposium.ai` and `DEPOSIUM_EDGE_URL=https://edge.deposium.ai` explicitly. For local development, set `DEPOSIUM_URL=http://localhost:3003` and `DEPOSIUM_EDGE_URL=http://localhost:9000` instead. Version `1.5.2` or newer needs neither override for SaaS.
+CLI versions through `1.5.1` predate the SaaS URL defaults. If you must use an older version against SaaS, set `DEPOSIUM_URL=https://app.deposium.ai` and `DEPOSIUM_EDGE_URL=https://edge.deposium.ai` explicitly. For local development, set `DEPOSIUM_URL=http://localhost:3003` instead, and `DEPOSIUM_EDGE_URL=http://localhost:9000` for their chat. Version `1.5.2` or newer needs neither override for SaaS.
 
 The CLI's app URL is not the standalone MCP integration URL. Keep `DEPOSIUM_URL` pointed at the app API, even when a separate MCP client uses an MCP endpoint.
 
@@ -245,7 +245,6 @@ deposium search "query" --silent
 ```bash
 # The CLI does not read .env files: export the variables in your shell.
 export DEPOSIUM_URL=http://localhost:3003
-export DEPOSIUM_EDGE_URL=http://localhost:9000
 export DEPOSIUM_API_KEY=dep_test_REPLACE_WITH_YOUR_USER_KEY
 ```
 

@@ -9,6 +9,9 @@ const { store, setConfig, deleteConfig, listSpaces, initializeCommand } = vi.hoi
   initializeCommand: vi.fn(),
 }));
 vi.mock('../utils/config', () => ({
+  resolveChatServer: (config: { edgeUrl?: string }) => ({
+    url: config.edgeUrl ?? 'https://app.example.test',
+  }),
   getConfig: () => ({ ...store, defaultSpace: process.env.DEPOSIUM_SPACE ?? store.defaultSpace }),
   getBaseUrl: (config: { deposiumUrl?: string }) =>
     config.deposiumUrl ?? 'https://app.example.test',

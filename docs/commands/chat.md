@@ -3,7 +3,7 @@
 # AI Chat Mode
 
 Interactive streaming conversation with Deposium AI. Chat streams are routed
-via the **Edge Runtime gateway** (auth + rate-limiting) by default.
+via the **Deposium app** by default.
 
 The space picker, `/` command menu and compact verification/source presentation
 described here require **CLI 1.6.0 or newer**. Compare `deposium --version` with
@@ -72,7 +72,7 @@ Options:
 
 - `--space <id>` — Chat in an accessible space. Without this option, a configured `defaultSpace` is used; otherwise the terminal prompts for a space before the first question.
 - `--verbose` — Show every verification note after the answer. By default, repeated notes are grouped into one compact summary; review and blocking decisions remain visible.
-- `--direct` — Bypass Edge Runtime, connect directly to MCP server (dev only)
+- `--direct` — Bypass the Deposium app, connect directly to MCP server (dev only)
 - `--on-ambiguous <mode>` — HITL policy when the server pauses for input. One of `prompt` | `fail` | `dump` | `pick-first`. Defaults to `prompt` in a TTY, `fail` otherwise. See [docs/guides/on-ambiguous-flag.md](../guides/on-ambiguous-flag.md) for full semantics (note: `pick-first` now returns the server's safe default and no longer auto-approves confirm gates).
 
 This opens a continuous chat interface where you can:
@@ -106,15 +106,17 @@ and `file_name`/`page_number` source events are accepted; unavailable names use 
 explicit fallback. Verification notes appear after the answer and sources, rather
 than interrupting the streamed text. Use `deposium chat --verbose` for full details.
 
-### Edge Runtime Routing
+### Which server answers
 
-By default, chat streams route through the Edge Runtime gateway which provides:
+Chat goes to the Deposium app (`DEPOSIUM_URL`), which applies your account as in the web chat:
 
-- **Authentication** (API key validation via SHA-256)
-- **Rate limiting** (free: 60/min, pro: 300/min, enterprise: 1000/min)
-- **SSE proxy** to the MCP backend
+- **Plan**: it must include the CLI
+- **Credits**: each message uses some
+- **Limits**: requests per minute and simultaneous chats, from your current plan
+- **Spaces**: only those you can access
 
-For local development, use `--direct` to bypass the gateway:
+Set `DEPOSIUM_EDGE_URL` to use your own Edge gateway instead. For local development,
+`--direct` connects to the MCP server without these checks:
 
 ```bash
 deposium chat --direct
@@ -228,7 +230,7 @@ $ deposium chat
 - **Storage**: In-memory (resets when CLI exits)
 - **Max messages**: 10 total messages
 - **Context window**: 6 most recent messages sent to backend
-- **Streaming**: SSE via Edge Runtime (`/chat-stream`) or direct MCP (`/api/chat-stream`)
+- **Streaming**: SSE via the app (`/api/cli/chat-stream`), your own Edge gateway (`/chat-stream`) or direct MCP (`/api/chat-stream`)
 - **Rate limiting**: 429 responses display Retry-After and tier info
 
 ## Tips

@@ -22,6 +22,9 @@ vi.mock('../../utils/auth', () => ({
 }));
 
 vi.mock('../../utils/config', () => ({
+  resolveChatServer: (config: { edgeUrl?: string }) => ({
+    url: config.edgeUrl ?? 'http://localhost:3003',
+  }),
   getConfig: vi.fn().mockReturnValue({}),
   getBaseUrl: vi.fn().mockReturnValue('http://localhost:3003'),
   isInsecureMode: vi.fn().mockReturnValue(false),

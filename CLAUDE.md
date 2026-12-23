@@ -103,7 +103,7 @@ export const myCommand = new Command('my-command').action(
 - The stored API key is bound to the origins it was saved for (`approveStoredKeyFor`); redirects never carry it to another host
 - Server text goes through `terminalText` / `terminalData` before it is printed
 - API key stored in separate `~/.deposium/credentials` (encrypted, chmod 0600)
-- Chat streams routed via Edge Runtime gateway (auth + rate-limiting)
+- Chat streams go through the Deposium app (`/api/cli/*`: plan, credits, rate limits), or the Edge gateway set in `DEPOSIUM_EDGE_URL`
 - JSON parsing wraps `JSON.parse` with sanitized error messages (`safeParseJSON`) — note this is a parse-only guard, NOT shape validation. Adding runtime Zod schemas for the 8 user-facing JSON inputs is tracked as a follow-up.
 - No hardcoded credentials
 
@@ -116,17 +116,17 @@ export const myCommand = new Command('my-command').action(
 
 ## Environment Variables
 
-| Variable                  | Description                           | Default                    |
-| ------------------------- | ------------------------------------- | -------------------------- |
-| `DEPOSIUM_API_KEY`        | API authentication key                | -                          |
-| `DEPOSIUM_URL`            | Deposium server URL                   | `https://app.deposium.ai`  |
-| `DEPOSIUM_EDGE_URL`       | Edge Runtime gateway URL (chat, auth) | `https://edge.deposium.ai` |
-| `DEPOSIUM_MCP_DIRECT_URL` | @deprecated — use DEPOSIUM_EDGE_URL   | `http://localhost:4001`    |
-| `DEPOSIUM_INSECURE`       | Allow HTTP to non-localhost (`true`)  | `false`                    |
-| `DEPOSIUM_TENANT`         | Default tenant ID                     | -                          |
-| `DEPOSIUM_SPACE`          | Default space ID                      | -                          |
+| Variable                  | Description                          | Default                   |
+| ------------------------- | ------------------------------------ | ------------------------- |
+| `DEPOSIUM_API_KEY`        | API authentication key               | -                         |
+| `DEPOSIUM_URL`            | Deposium server URL                  | `https://app.deposium.ai` |
+| `DEPOSIUM_EDGE_URL`       | Own Edge gateway for chat (optional) | -                         |
+| `DEPOSIUM_MCP_DIRECT_URL` | @deprecated — use DEPOSIUM_EDGE_URL  | `http://localhost:4001`   |
+| `DEPOSIUM_INSECURE`       | Allow HTTP to non-localhost (`true`) | `false`                   |
+| `DEPOSIUM_TENANT`         | Default tenant ID                    | -                         |
+| `DEPOSIUM_SPACE`          | Default space ID                     | -                         |
 
-Local development must set `DEPOSIUM_URL=http://localhost:3003` and `DEPOSIUM_EDGE_URL=http://localhost:9000` explicitly; unset URLs target SaaS.
+Local development must set `DEPOSIUM_URL=http://localhost:3003` explicitly; an unset URL targets SaaS. Chat follows it unless `DEPOSIUM_EDGE_URL` is set.
 
 ## Code Style
 

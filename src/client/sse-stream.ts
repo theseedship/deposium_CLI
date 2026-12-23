@@ -44,12 +44,38 @@ export interface SSEStreamContext {
   userAgent: string;
 }
 
+/** Explain a refusal for missing credits (402), or for too many chats or requests (429). */
+async function usageLimitError(response: Response): Promise<Error> {
+  if (response.status === 402) {
+    return Object.assign(
+      new Error('Not enough credits (402)\nAdd credits to your Deposium account, then try again.'),
+      { status: 402, code: 'INSUFFICIENT_CREDITS' }
+    );
+  }
+  let refusal: { code?: unknown; message?: unknown } | null = null;
+  try {
+    refusal = JSON.parse(await response.text());
+  } catch {
+    // Not every server explains a 429 in JSON.
+  }
+  // Too many chats at once, not too many requests: a delay does not free a place.
+  if (refusal?.code === 'CHAT_CAPACITY_EXCEEDED' && typeof refusal.message === 'string') {
+    return new Error(`${refusal.message}\nWait for another chat to finish, then try again.`);
+  }
+  const retryAfter = response.headers.get('Retry-After') ?? '60';
+  return new Error(
+    `Rate limit exceeded (429)\n` +
+      `Retry after ${retryAfter} seconds.\n` +
+      `Contact your administrator to upgrade your rate-limit tier.`
+  );
+}
+
 /**
  * Shared POST for SSE endpoints — sets headers, normalizes ECONNREFUSED
- * into the canonical connection-refused error, handles 401 / 429 / generic
- * non-2xx into typed errors, and returns the live response for streaming.
+ * into the canonical connection-refused error, handles 401 / 402 / 429 /
+ * generic non-2xx into typed errors, and returns the live response for streaming.
  *
- * `label` is used in non-401/429 error messages ("Chat stream error (500)")
+ * `label` is used in the generic error message ("Chat stream error (500)")
  * so different callers get distinguishable diagnostics.
  */
 export async function postSSE(
@@ -96,13 +122,8 @@ export async function postSSE(
       }
       throw buildAuthError(parsed);
     }
-    if (response.status === 429) {
-      const retryAfter = response.headers.get('Retry-After') ?? '60';
-      throw new Error(
-        `Rate limit exceeded (429)\n` +
-          `Retry after ${retryAfter} seconds.\n` +
-          `Contact your administrator to upgrade your rate-limit tier.`
-      );
+    if (response.status === 402 || response.status === 429) {
+      throw await usageLimitError(response);
     }
     if (response.status === 403) {
       const raw = await response.text().catch(() => '');

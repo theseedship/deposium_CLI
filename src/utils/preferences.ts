@@ -1,4 +1,4 @@
-import { getConfig, getBaseUrl, setConfig } from './config';
+import { getConfig, getBaseUrl, resolveChatServer, setConfig } from './config';
 import type { DeposiumConfig } from './config';
 import type { MCPClient } from '../client/mcp-client';
 import {
@@ -13,6 +13,7 @@ import { preferredSpace } from './chat-scope';
 
 export interface CliContext {
   instance: string;
+  /** Server that answers chat: the app, or the Edge gateway the user set. */
   edge: string;
   language: 'fr' | 'en';
   language_source: string;
@@ -52,7 +53,7 @@ export function cliContext(config: DeposiumConfig = getConfig()): CliContext {
   const id = config.defaultSpace?.trim();
   return {
     instance: diagnosticUrl(getBaseUrl(config, { validateSecurity: false })),
-    edge: diagnosticUrl(config.edgeUrl ?? config.mcpDirectUrl ?? 'https://edge.deposium.ai'),
+    edge: diagnosticUrl(resolveChatServer(config).url),
     language: getLanguage(),
     language_source: getLanguageSource(),
     saved_language: config.language ?? 'auto',

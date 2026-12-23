@@ -356,6 +356,27 @@ describe('MCPClient.resumeAgent', () => {
     });
   });
 
+  test('goes through the app when asked to', async () => {
+    const { MCPClient } = await import('../client/mcp-client');
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      headers: new Headers(),
+      body: makeSSEBody([{ event: 'done', data: { total_duration_ms: 12 } }]),
+    }));
+    globalThis.fetch = fetchMock as unknown as typeof globalThis.fetch;
+
+    await new MCPClient('http://ignored', 'dep_test_key').resumeAgent(
+      'https://app.example.test/',
+      'cid-xyz',
+      { value: 'rag' },
+      { viaApp: true, onToken: () => {} }
+    );
+
+    const [url] = fetchMock.mock.calls[0] as unknown as [string];
+    expect(url).toBe('https://app.example.test/api/cli/agent-resume');
+  });
+
   test('dispatches chat_prompt SSE event to onChatPrompt', async () => {
     const { MCPClient } = await import('../client/mcp-client');
     const promptPayload = {
@@ -1004,6 +1025,31 @@ describe('runChatTurn', () => {
       initializeLanguage(undefined, undefined, {});
     }
   });
+  test('every request of a turn goes to the same server, through the app', async () => {
+    const { runChatTurn } = await import('../chat');
+    const client = makeFakeClient([
+      [{ kind: 'chat_prompt', data: makeChoicePrompt({ correlation_id: 'c1' }) }],
+      [{ kind: 'chat_prompt', data: makeConfirmPrompt({ correlation_id: undefined }) }],
+      [{ kind: 'token', data: 'final' }],
+    ]);
+
+    await runChatTurn({
+      client: client as unknown as import('../client/mcp-client').MCPClient,
+      streamUrl: 'https://app.example.test',
+      directMcp: false,
+      viaApp: true,
+      message: 'Q',
+      conversationHistory: [],
+      onAmbiguous: 'pick-first',
+    });
+
+    expect(client.calls.map((c) => c.method)).toEqual(['chatStream', 'resumeAgent', 'chatStream']);
+    for (const { args } of client.calls) {
+      expect(args[0]).toBe('https://app.example.test');
+      expect(args.at(-1)).toMatchObject({ viaApp: true });
+    }
+  });
+
   test('passes directMcp flag and streamUrl through to chatStream', async () => {
     const { runChatTurn } = await import('../chat');
     const client = makeFakeClient([[{ kind: 'token', data: 'ok' }]]);

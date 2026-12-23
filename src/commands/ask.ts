@@ -3,7 +3,7 @@ import type { MCPClient } from '../client/mcp-client';
 import type { SSECitation } from '../client/types';
 import { approveStoredKeyFor } from '../utils/auth';
 import { initializeCommand, resolveSpace, withErrorHandling } from '../utils/command-helpers';
-import { getEdgeUrl } from '../utils/config';
+import { getChatServer, type ChatServer } from '../utils/config';
 import { getLanguage, tr } from '../utils/i18n';
 
 export interface AskResult {
@@ -15,7 +15,7 @@ export interface AskResult {
 /** Ask one question and collect the answer. Throws unless the server finished one. */
 export async function askQuestion(
   client: Pick<MCPClient, 'chatStream'>,
-  streamUrl: string,
+  server: ChatServer,
   question: string,
   spaceId: string
 ): Promise<AskResult> {
@@ -23,8 +23,8 @@ export async function askQuestion(
   let answer = '';
   let done = false;
   let failure: string | undefined;
-  await client.chatStream(streamUrl, question, {
-    directMcp: false,
+  await client.chatStream(server.url, question, {
+    viaApp: server.viaApp,
     spaceIds: [spaceId],
     conversationHistory: [],
     language: getLanguage(),
@@ -70,20 +70,19 @@ export const askCommand = new Command('ask')
       const json = options.format.toLowerCase() === 'json';
       const { client, config } = await initializeCommand({ machineReadable: json });
       const { spaceId } = await resolveSpace(client, options, config);
-      const streamUrl = getEdgeUrl(config);
-      // The stream goes to another server than the one initializeCommand checked.
-      await approveStoredKeyFor(streamUrl, { machineReadable: json });
+      const server = getChatServer(config);
+      // The stream may go to another server than the one initializeCommand checked.
+      await approveStoredKeyFor(server.url, { machineReadable: json });
       if (json) {
-        console.log(
-          JSON.stringify(await askQuestion(client, streamUrl, question, spaceId), null, 2)
-        );
+        console.log(JSON.stringify(await askQuestion(client, server, question, spaceId), null, 2));
         return;
       }
       const { runChatTurn } = await import('../chat.js');
       const answer = await runChatTurn({
         client,
-        streamUrl,
+        streamUrl: server.url,
         directMcp: false,
+        viaApp: server.viaApp,
         message: question,
         conversationHistory: [],
         spaceIds: [spaceId],

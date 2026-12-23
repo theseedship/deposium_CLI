@@ -10,7 +10,7 @@ export const chatCommand = new Command('chat')
   .description('Start AI chat mode (continuous conversation)')
   .option('-s, --space <id>', 'Space ID or name')
   .option('--verbose', 'Show all verification notes after the answer')
-  .option('--direct', 'Bypass Edge Runtime, connect directly to MCP server (dev only)')
+  .option('--direct', 'Bypass the Deposium app, connect directly to MCP server (dev only)')
   .option(
     '--on-ambiguous <mode>',
     `HITL policy when the server pauses for input — one of: ${VALID_ON_AMBIGUOUS.join('|')}. ` +

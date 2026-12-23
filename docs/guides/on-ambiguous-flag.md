@@ -81,10 +81,10 @@ The resume path depends on whether the `chat_prompt` carries a
 `correlation_id`:
 
 **Agent-step gates (with `correlation_id`)** — e.g. intent
-disambiguation. The CLI POSTs to `/api/agent-resume`:
+disambiguation. The CLI POSTs to `/api/cli/agent-resume` on the Deposium app:
 
 ```
-POST /api/agent-resume
+POST /api/cli/agent-resume
 Content-Type: application/json
 X-API-Key: dep_...
 
@@ -96,7 +96,7 @@ X-API-Key: dep_...
 
 **Inline chat gates (no `correlation_id`)** — scope, source,
 exhaustive-confirm, clarification. These are resumable only by
-re-POSTing `/chat-stream` with a `chat_prompt_context` field carrying
+re-POSTing `/api/cli/chat-stream` with a `chat_prompt_context` field carrying
 the original query, the chosen value, and the prompt type. (Declining
 the exhaustive-analysis gate additionally sends a top-level
 `analysis_effort: "quick"` so the backend runs a quick search instead
@@ -107,10 +107,10 @@ pipeline. That stream may itself emit another `chat_prompt` (e.g. a
 confirmation step after disambiguation) — the CLI loops until the stream
 closes with `done`.
 
-> **Note**: resume currently routes directly to the MCP server. Once the
-> Edge Runtime ships an `/agent-resume` twin, the CLI will route through
-> the edge transparently with auth + rate-limiting. Set via
-> `DEPOSIUM_EDGE_URL` when available.
+> **Note**: the resume goes to the same server as the chat. With
+> `DEPOSIUM_EDGE_URL` or `--direct`, the paths are `/api/agent-resume` and
+> the chat path of that server. The Edge gateway has no `/api/agent-resume`
+> route: agent-step gates cannot be answered through it.
 
 ## Resume in `deposium validate`
 
