@@ -10,28 +10,32 @@
  *
  * @module utils/upload-run
  */
-import { stat } from 'node:fs/promises';
 import type { MCPClient } from '../client/mcp-client';
 import type { BatchUploadResponse, MCPDocument } from '../client/types';
 import { MCPAuthError } from '../client/auth-error';
 import { BatchUploadError } from '../client/upload-error';
 import { getErrorMessage, hasErrorCauseWithCode } from './errors';
 import { tr } from './i18n';
-import type { PreparedFile } from './upload-files';
+import { fileKey, type PreparedFile } from './upload-files';
 import type { UploadJournal } from './upload-journal';
 
 export const FILES_PER_BATCH = 10;
 /** The request grows by a third in base64 and must stay far under proxy limits. */
 const BYTES_PER_BATCH = 30 * 1024 * 1024;
 const PAGE_SIZE = 100;
-/** Waits between two attempts of the same batch: about seven minutes in all. */
+/** Waits between two attempts of the same batch. */
 const RETRY_DELAYS = [2_000, 5_000, 15_000, 30_000, 60_000, 120_000, 180_000];
-/** The server can still be storing the files of a request that was cut. */
+/** Time between two looks at what the server kept of a request that was cut. */
 const SETTLE_DELAY = 15_000;
+/**
+ * The server can still be storing the files of that request, one after the
+ * other. It is over after two minutes without a new one: a file takes seconds.
+ */
+const QUIET_CHECKS = 8;
 /** Files refused in a row before giving up: the problem is not the files. */
 const MAX_REFUSED_IN_A_ROW = 20;
 
-type UploadClient = Pick<MCPClient, 'uploadBatch' | 'listDocuments'>;
+type UploadClient = Pick<MCPClient, 'uploadBatch' | 'listDocuments' | 'estimateUpload'>;
 
 export interface SentFile {
   file: PreparedFile;
@@ -145,8 +149,8 @@ export async function settleUnconfirmed(
   if (!left.length) return [];
 
   let stored = await findStored(left, options);
-  let quiet = ended ? 2 : 0;
-  while (stored.length < left.length && quiet < 2) {
+  let quiet = ended ? QUIET_CHECKS : 0;
+  while (stored.length < left.length && quiet < QUIET_CHECKS) {
     await sleep(SETTLE_DELAY);
     const again = await findStored(left, options);
     quiet = again.length === stored.length ? quiet + 1 : 0;
@@ -177,7 +181,8 @@ function verdictOf(error: unknown): Verdict {
   if (error instanceof BatchUploadError) {
     // 400 and 413 can come from one file: send them one by one to find it.
     if (error.status === 400 || error.status === 413) return 'split';
-    if (error.status === 429) return 'wait';
+    // Neither of them stored anything.
+    if (error.status === 429 || error.code === 'BALANCE_UNAVAILABLE') return 'wait';
     return error.status >= 500 ? 'check' : 'stop';
   }
   // Never reached the server.
@@ -240,8 +245,8 @@ class UploadRun {
   private async unchanged(files: PreparedFile[]): Promise<PreparedFile[]> {
     const ready: PreparedFile[] = [];
     for (const file of files) {
-      const now = await stat(file.path).catch(() => undefined);
-      if (now?.size === file.size) ready.push(file);
+      const key = await fileKey(file).catch(() => undefined);
+      if (key === file.key) ready.push(file);
       else this.outcome.failed.push({ file, error: tr('changed or removed during the upload') });
     }
     return ready;
@@ -278,7 +283,9 @@ class UploadRun {
         this.outcome.sent.push(...stored);
         const done = new Set(stored.map(({ file }) => file.key));
         left = left.filter((file) => !done.has(file.key));
-        if (!left.length) return;
+        await this.countRecovered(stored);
+        if (this.outcome.stopped) this.outcome.notSent.push(...left);
+        if (!left.length || this.outcome.stopped) return;
 
         journal.sending(left, this.since);
         sending = true;
@@ -294,6 +301,21 @@ class UploadRun {
         await this.waitBefore(attempt, error);
       }
     }
+  }
+
+  /**
+   * The answer that gave the price of these files was lost, and they were
+   * charged: ask their price again, so that `maxCostCents` still holds.
+   */
+  private async countRecovered(stored: SentFile[]): Promise<void> {
+    if (!stored.length) return;
+    const { client, spaceId, folderId, maxCostCents } = this.options;
+    const files = stored.map(({ file }) => file);
+    const price = await client.estimateUpload(files, { spaceId, folderId }).catch(() => undefined);
+    this.outcome.costCents += price?.cost_cents ?? 0;
+    this.outcome.pages += price?.pages ?? 0;
+    if (maxCostCents === undefined) return;
+    if (!price || this.outcome.costCents >= maxCostCents) this.stop([], 'budget', '');
   }
 
   private post(files: PreparedFile[]): Promise<BatchUploadResponse> {

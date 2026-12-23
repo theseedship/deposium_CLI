@@ -25,7 +25,8 @@ deposium files upload ./archive --space Contracts --max-cost 20
 
 **To continue after a cut, run the same command again.** Files already sent are
 not sent twice. During the upload, the CLI waits and tries again by itself for
-about seven minutes. After a cut, it first checks which files the server kept.
+several minutes. After a cut, it first checks which files the server kept, until
+two minutes pass without a new one.
 
 - It sends 10 files at a time, one batch after the other, up to 10 MB per file.
 - A folder gives its PDF, TXT, MD, DOCX, PPTX, ODP, XLSX and ODS files, subfolders

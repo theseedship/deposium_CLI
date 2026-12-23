@@ -77,7 +77,7 @@ test('a cut in the middle of a batch leaves no missing file and no double', asyn
   expect(outcome.sent).toHaveLength(25);
   expect(server.names()).toEqual(names);
   // It waited for the server to finish the cut request before sending the rest.
-  expect(waits.filter((ms) => ms === 15_000)).toHaveLength(2);
+  expect(waits.filter((ms) => ms === 15_000)).toHaveLength(8);
 });
 
 test('a proxy error after the files were stored does not send them again', async () => {
@@ -122,6 +122,73 @@ test('never spends more than the limit', async () => {
   const outcome = await send({ maxCostCents: 200 });
   expect(outcome).toMatchObject({ stopped: { reason: 'budget' }, costCents: 120 });
   expect(server.uploads.map((upload) => upload.options.max_cost_cents)).toEqual([200, 80]);
+});
+
+test('files recovered after a cut count towards the limit', async () => {
+  await writeNotes(20);
+  server.cutAfter = 10;
+  const outcome = await send({ maxCostCents: 120 });
+  expect(outcome).toMatchObject({ stopped: { reason: 'budget' }, costCents: 120, pages: 10 });
+  expect(server.documents).toHaveLength(10);
+  expect(outcome.notSent).toHaveLength(10);
+});
+
+test('stops under a limit when the price of recovered files is unknown', async () => {
+  await writeNotes(20);
+  server.estimates = false;
+  server.cutAfter = 4;
+  const outcome = await send({ maxCostCents: 1000 });
+  expect(outcome).toMatchObject({ stopped: { reason: 'budget' } });
+  expect(outcome.sent).toHaveLength(4);
+  expect(outcome.notSent).toHaveLength(16);
+  expect(server.documents).toHaveLength(4);
+});
+
+test('a slow server that is still storing files gets no second copy', async () => {
+  const names = await writeNotes(3);
+  const { files } = await fingerprint((await collectFiles([docs])).files);
+  const client = new MCPClient(url, 'key', { maxRetries: 0 });
+  let waited = 0;
+  server.cutAfter = 2;
+  const outcome = await runUpload(files, {
+    client,
+    journal: UploadJournal.open({ server: url }),
+    sleep: async (ms) => {
+      waited += ms;
+      // The third file of the cut request lands 90 seconds after the cut.
+      if (waited - ms < 90_000 && waited >= 90_000)
+        await client.uploadBatch(files.slice(2), { spaceId: undefined });
+    },
+  });
+  expect(outcome.sent).toHaveLength(3);
+  expect(server.names()).toEqual(names);
+});
+
+test('a balance the server cannot read is retried without looking for stored files', async () => {
+  await writeNotes(1);
+  server.replies.push({ status: 503, body: { code: 'BALANCE_UNAVAILABLE' } });
+  expect((await send()).sent).toHaveLength(1);
+  expect(waits).toEqual([2_000]);
+});
+
+test('a file edited after the plan is not sent, even at the same size', async () => {
+  const names = await writeNotes(2);
+  const { files } = await fingerprint((await collectFiles([docs])).files);
+  await writeFile(path.join(docs, names[0]), 'content of note-000.md');
+  const outcome = await runUpload(files, {
+    client: new MCPClient(url, 'key', { maxRetries: 0 }),
+    journal: UploadJournal.open({ server: url }),
+  });
+  expect(outcome.failed.map(({ file }) => file.name)).toEqual([names[0]]);
+  expect(server.names()).toEqual([names[1]]);
+});
+
+test('names every path without a file, before anything is sent', async () => {
+  await writeNotes(1);
+  const missing = path.join(home.folder, 'missing.md');
+  await expect(collectFiles([docs, missing, './nope/*.pdf'])).rejects.toThrow(
+    `${missing} ./nope/*.pdf`
+  );
 });
 
 test('one refused file does not hold back the others', async () => {

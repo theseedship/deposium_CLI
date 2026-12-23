@@ -296,13 +296,9 @@ export async function uploadFiles(
     } finally {
       spinner.stop();
     }
-    const { toSend, alreadySent, skipped } = plan;
-    if (!toSend.length && !alreadySent.length && !skipped.length)
-      throw new Error(tr('No file found. Check the path: {0}', inputs.join(' ')));
-
     if (!json) printPlan(plan, space ?? tr('your personal files'));
     // A file over the limit was asked for and will never arrive.
-    if (skipped.some(({ reason }) => reason === 'too_large')) process.exitCode = 1;
+    if (plan.skipped.some(({ reason }) => reason === 'too_large')) process.exitCode = 1;
     await finish(plan, client, journal, options);
   } finally {
     unlock();

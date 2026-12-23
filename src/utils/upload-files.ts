@@ -9,6 +9,7 @@ import { readFile, realpath, stat } from 'node:fs/promises';
 import * as path from 'node:path';
 import { Glob } from 'glob';
 import * as mimeTypes from 'mime-types';
+import { tr } from './i18n';
 
 /** Largest file the upload route accepts. */
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
@@ -93,11 +94,15 @@ export async function collectFiles(
 ): Promise<{ files: LocalFile[]; skipped: SkippedFile[] }> {
   const paths = new Set<string>();
   const skipped: SkippedFile[] = [];
+  const missing: string[] = [];
   for (const input of inputs) {
     const found = await expand(input);
+    if (!found.files.length && !found.skipped.length) missing.push(input);
     for (const file of found.files) paths.add(file);
     skipped.push(...found.skipped);
   }
+  // Before anything is sent: a mistyped path must not pass for a full upload.
+  if (missing.length) throw new Error(tr('No file found. Check the path: {0}', missing.join(' ')));
 
   const files: LocalFile[] = [];
   for (const file of [...paths].sort()) {
@@ -129,16 +134,21 @@ async function mapSome<T, R>(items: T[], work: (item: T) => Promise<R>): Promise
   return results;
 }
 
+/** What identifies a file for the journal: its content and its name. */
+export async function fileKey({ path: file, name }: LocalFile): Promise<string> {
+  return createHash('sha256')
+    .update(await readFile(file))
+    .update(`\0${name}`)
+    .digest('hex');
+}
+
 /** Fingerprint each file. A second copy with the same name and content is left out. */
 export async function fingerprint(
   files: LocalFile[]
 ): Promise<{ files: PreparedFile[]; skipped: SkippedFile[] }> {
   const prepared = await mapSome(files, async (file) => ({
     ...file,
-    key: createHash('sha256')
-      .update(await readFile(file.path))
-      .update(`\0${file.name}`)
-      .digest('hex'),
+    key: await fileKey(file),
   }));
   const seen = new Set<string>();
   const kept: PreparedFile[] = [];
