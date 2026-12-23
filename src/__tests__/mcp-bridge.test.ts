@@ -151,14 +151,20 @@ test('does not follow a redirect with the key', async () => {
   expect(received).toHaveLength(1);
 });
 
-test('forwards the messages of an event stream until the answer', async () => {
+test.each([
+  ['LF', '\n'],
+  ['CRLF', '\r\n'],
+])('forwards the messages of an event stream with %s until the answer', async (_, eol) => {
   answer = ({ id }, response) => {
     response.writeHead(200, { 'content-type': 'text/event-stream' });
-    response.write('id: 1\ndata: \n\n: heartbeat\n\n');
-    response.write(
-      'event: message\ndata: {"jsonrpc":"2.0","method":"notifications/progress","params":{"progress":1}}\n\n'
+    const event = (...lines: string[]) => response.write([...lines, '', ''].join(eol));
+    event('id: 1', 'data: ');
+    event(': heartbeat');
+    event(
+      'event: message',
+      'data: {"jsonrpc":"2.0","method":"notifications/progress","params":{"progress":1}}'
     );
-    response.write(`event: message\ndata: {"jsonrpc":"2.0","id":${id},"result":{"ok":true}}\n\n`);
+    event('event: message', `data: {"jsonrpc":"2.0","id":${id},"result":{"ok":true}}`);
     // Left open: the relay must not wait for the end of the stream.
   };
   write({ id: 9, method: 'tools/call' });

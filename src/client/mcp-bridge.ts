@@ -65,13 +65,28 @@ async function* splitText(
   yield rest;
 }
 
+/** An event ends at an empty line, and its lines may end with CRLF. */
+async function* splitEvents(source: AsyncIterable<string>): AsyncGenerator<string> {
+  let event = '';
+  for await (const line of splitText(source, '\n')) {
+    const text = line.replace(/\r$/, '');
+    if (text) {
+      event += `${text}\n`;
+      continue;
+    }
+    yield event;
+    event = '';
+  }
+  yield event;
+}
+
 /** The messages of an HTTP answer: one JSON document, or a stream of events. */
 async function* readReplies(response: Response): AsyncGenerator<unknown> {
   if (!response.headers.get('content-type')?.includes('text/event-stream') || !response.body) {
     yield await response.json().catch(() => undefined);
     return;
   }
-  for await (const event of splitText(response.body.pipeThrough(new TextDecoderStream()), '\n\n')) {
+  for await (const event of splitEvents(response.body.pipeThrough(new TextDecoderStream()))) {
     const { dataStr } = parseSSEEvent(event);
     if (dataStr) yield JSON.parse(dataStr);
   }
