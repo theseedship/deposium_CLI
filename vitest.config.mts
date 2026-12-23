@@ -1,4 +1,11 @@
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { coverageConfigDefaults, defineConfig } from 'vitest/config';
+
+// Importing the settings module opens, migrates and cleans ~/.deposium. Tests
+// must never do that in the developer's own home directory.
+process.env.HOME = process.env.USERPROFILE = mkdtempSync(path.join(tmpdir(), 'deposium-tests-'));
 
 export default defineConfig({
   test: {

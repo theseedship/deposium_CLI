@@ -3,6 +3,7 @@ import inquirer from 'inquirer';
 import { chatCommands } from './chat-command-catalogue';
 import { menuPageSize } from './menu-layout';
 import chalk from 'chalk';
+import { terminalText } from './terminal-text';
 import type { MCPClient } from '../client/mcp-client';
 import { ChatHistory } from './chat-history';
 import type { ChatTurnDetails } from './chat-output';
@@ -84,7 +85,7 @@ export async function executeChatCommand(
       break;
     case 'spaces':
       for (const space of await context.client.listSpaces())
-        console.log(`  ${space.name} — ${space.id}`);
+        console.log(`  ${terminalText(space.name)} — ${terminalText(space.id)}`);
       break;
     case 'space':
       result.scope = await changeSpace(local.argument, context);

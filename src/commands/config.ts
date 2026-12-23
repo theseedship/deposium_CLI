@@ -99,7 +99,7 @@ export const configCommand = new Command('config')
           let value: string | undefined = config[camelKey];
 
           // Mask API key for security
-          if (key === 'api-key' && typeof value === 'string') {
+          if (camelKey === 'apiKey' && typeof value === 'string') {
             value = value.substring(0, 8) + '...';
           }
 
@@ -148,7 +148,7 @@ export const configCommand = new Command('config')
       .description('Delete a configuration value')
       .argument('<key>', 'Configuration key')
       .action((key) => {
-        if (key === 'api-key') {
+        if (key === 'api-key' || key === 'apiKey') {
           deleteApiKey();
           console.log(
             chalk.green(tr('\n✅ Deleted {0} (from credentials)\n', chalk.cyan('api-key')))

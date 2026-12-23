@@ -20,6 +20,9 @@ vi.mock('../../utils/config', () => ({
   isInsecureMode: () => false,
   hasApiKey: () => Boolean(state.key),
   getApiKey: () => state.key,
+  isApiKeyOriginTrusted: () => true,
+  getApiKeyOrigins: () => [],
+  trustApiKeyOrigin: () => {},
   setApiKey: state.setKey,
 }));
 vi.mock('inquirer', () => ({ default: { prompt: state.prompt } }));

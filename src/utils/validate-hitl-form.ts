@@ -18,6 +18,7 @@
 import inquirer from 'inquirer';
 import chalk from 'chalk';
 import fs from 'node:fs';
+import { terminalText } from './terminal-text';
 import type {
   ValidateChatPrompt,
   ValidateFormField,
@@ -79,9 +80,9 @@ export async function handleValidateChatPrompt(
  */
 async function interactivePrompt(prompt: ValidateChatPrompt): Promise<HitlPromptResult> {
   console.log('');
-  console.log(chalk.cyan(`▸ ${prompt.title}`));
+  console.log(chalk.cyan(`▸ ${terminalText(prompt.title)}`));
   if (prompt.description && prompt.description !== prompt.title) {
-    console.log(chalk.gray(`  ${prompt.description}`));
+    console.log(chalk.gray(`  ${terminalText(prompt.description)}`));
   }
 
   switch (prompt.waiting_for) {
@@ -124,7 +125,7 @@ async function promptMissingDocument(prompt: ValidateChatPrompt): Promise<HitlPr
     {
       type: 'input',
       name: 'filePath',
-      message: `${fileField.label} (or 'skip' to abandon this thematic):`,
+      message: `${terminalText(fileField.label)} (or 'skip' to abandon this thematic):`,
       validate: (input: string) => validateFilePath(input, fileField),
     },
   ]);
@@ -169,8 +170,8 @@ async function promptClassificationCorrection(
     {
       type: 'list',
       name: 'value',
-      message: selectField.label,
-      choices: selectField.options.map((o) => ({ name: o.label, value: o.value })),
+      message: terminalText(selectField.label),
+      choices: selectField.options.map((o) => ({ name: terminalText(o.label), value: o.value })),
       default: selectField.default,
     },
   ]);
@@ -197,13 +198,13 @@ async function promptRuleClarification(prompt: ValidateChatPrompt): Promise<Hitl
         {
           type: 'input',
           name: 'value',
-          message: field.label,
+          message: terminalText(field.label),
           // Show placeholder as the default so the user can hit Enter to use it
           // when it represents a sensible default suggestion from the server.
           ...(field.placeholder !== undefined ? { default: field.placeholder } : {}),
           validate: (input: string) => {
             if (field.required && input.trim().length === 0) {
-              return `${field.label} is required.`;
+              return `${terminalText(field.label)} is required.`;
             }
             return true;
           },
@@ -215,8 +216,8 @@ async function promptRuleClarification(prompt: ValidateChatPrompt): Promise<Hitl
         {
           type: 'list',
           name: 'value',
-          message: field.label,
-          choices: field.options.map((o) => ({ name: o.label, value: o.value })),
+          message: terminalText(field.label),
+          choices: field.options.map((o) => ({ name: terminalText(o.label), value: o.value })),
           default: field.default,
         },
       ]);

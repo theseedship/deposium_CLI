@@ -620,5 +620,7 @@
   "\nThese are retrieved passages, not an AI answer. Choose Chat for a synthesis.": "\nCes passages proviennent de la recherche. Choisissez Conversation pour obtenir une synthèse.",
   "Large fields are abbreviated. Use --format json for the complete response.": "Les champs volumineux sont abrégés. Utilisez --format json pour la réponse complète.",
   "Tools — reference for MCP clients and API integrations": "Outils — référence pour clients MCP et intégrations API",
-  "This reference helps configure MCP clients and API integrations. For document questions, use Chat or Search.": "Cette référence sert à configurer des clients MCP et des intégrations API. Pour vos documents, utilisez Conversation ou Recherche."
+  "This reference helps configure MCP clients and API integrations. For document questions, use Chat or Search.": "Cette référence sert à configurer des clients MCP et des intégrations API. Pour vos documents, utilisez Conversation ou Recherche.",
+  "Your saved API key belongs to {0}. Also send it to {1} from now on?": "Votre clé API enregistrée appartient à {0}. L’envoyer aussi à {1} désormais ?",
+  "Saved API key not sent: it belongs to {0}, not to {1}. Check the server URL, then run the command in a terminal to approve it, or set DEPOSIUM_API_KEY for this server.": "Clé API enregistrée non envoyée : elle appartient à {0}, pas à {1}. Vérifiez l’URL du serveur, puis lancez la commande dans un terminal pour l’approuver, ou définissez DEPOSIUM_API_KEY pour ce serveur."
 }

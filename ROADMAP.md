@@ -29,7 +29,7 @@ percentages are not a current release qualification.
 
 ### Security (completed: secure-CLI-2026)
 
-- Config encrypted AES-256-GCM (Conf encryptionKey, scryptSync)
+- Config obfuscated with AES-256-CBC (Conf encryptionKey, machine-derived key)
 - API key isolated in `~/.deposium/credentials` (encrypted, chmod 0600)
 - TLS enforced on non-localhost URLs (`--insecure` to override)
 - Chat streams routed via Edge Runtime gateway (auth + rate-limiting)

@@ -14,6 +14,7 @@ import {
   validateApiKeyWithServer,
   maskApiKey,
   assertNotServiceKey,
+  approveStoredKeyFor,
 } from '../utils/auth';
 import { getErrorMessage } from '../utils/command-helpers';
 
@@ -167,6 +168,7 @@ export const authCommand = new Command('auth')
           // Same guard as the env-var branch — a stored service-key
           // should be rejected at the CLI boundary before we transmit it.
           assertNotServiceKey(apiKey, 'stored');
+          await approveStoredKeyFor(baseUrl);
 
           console.log(chalk.gray(tr('Authentication: ')) + chalk.green(tr('✅ Logged in')));
           console.log(chalk.gray(tr('API Key: ')) + chalk.cyan(maskApiKey(apiKey)));

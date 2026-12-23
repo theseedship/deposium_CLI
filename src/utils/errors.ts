@@ -2,8 +2,9 @@
  * Error Handling Utilities
  *
  * Type-safe error message extraction and formatting.
- * This file has no dependencies to avoid circular imports.
+ * This file only depends on the leaf `terminal-text` to avoid circular imports.
  */
+import { terminalText } from './terminal-text';
 
 /**
  * Extract error message from unknown error type
@@ -14,20 +15,22 @@
  * - Objects with message property
  * - Everything else (stringified)
  *
+ * Messages often quote the server, so terminal control sequences are removed.
+ *
  * @param error - Unknown error to extract message from
  * @returns Error message string
  */
 export function getErrorMessage(error: unknown): string {
   if (error instanceof Error) {
-    return error.message;
+    return terminalText(error.message);
   }
   if (typeof error === 'string') {
-    return error;
+    return terminalText(error);
   }
   if (error && typeof error === 'object' && 'message' in error) {
-    return String((error as { message: unknown }).message);
+    return terminalText(String((error as { message: unknown }).message));
   }
-  return String(error);
+  return terminalText(String(error));
 }
 
 /**

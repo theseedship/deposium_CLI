@@ -93,7 +93,10 @@ export const myCommand = new Command('my-command').action(
 ### Security Requirements
 
 - HTTPS enforced: `enforceUrlSecurity()` throws for non-localhost HTTP (override with `--insecure`)
-- Config encrypted: `Conf({ encryptionKey })` with AES-256-GCM (key derived via scryptSync)
+- Config obfuscated: `Conf({ encryptionKey })`, AES-256-CBC with a key derived from hostname + username. Not a secret: file permissions are the protection
+- `.env` files are never loaded by the shipped CLI (`npm run dev` loads `.env` explicitly)
+- The stored API key is bound to the origins it was saved for (`approveStoredKeyFor`); redirects never carry it to another host
+- Server text goes through `terminalText` / `terminalData` before it is printed
 - API key stored in separate `~/.deposium/credentials` (encrypted, chmod 0600)
 - Chat streams routed via Edge Runtime gateway (auth + rate-limiting)
 - JSON parsing wraps `JSON.parse` with sanitized error messages (`safeParseJSON`) — note this is a parse-only guard, NOT shape validation. Adding runtime Zod schemas for the 8 user-facing JSON inputs is tracked as a follow-up.

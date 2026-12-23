@@ -12,6 +12,7 @@ import {
 } from '../utils/formatter';
 import { initializeCommand, getErrorMessage } from '../utils/command-helpers';
 import { verifiedCliContext, printCliContext } from '../utils/preferences';
+import { terminalData, terminalText } from '../utils/terminal-text';
 
 function printServiceHealth(health: MCPHealthResponse): void {
   if (Array.isArray(health.services) && health.services.length > 0) {
@@ -31,10 +32,10 @@ function printServiceHealth(health: MCPHealthResponse): void {
         status = 'unknown';
       }
 
-      displayStatus(service.name || tr('Unknown'), status);
+      displayStatus(terminalText(service.name) || tr('Unknown'), status);
 
       if (service.message) {
-        console.log(chalk.gray(`  └─ ${service.message}`));
+        console.log(chalk.gray(`  └─ ${terminalText(service.message)}`));
       }
     });
 
@@ -93,7 +94,10 @@ export const healthCommand = new Command('health')
         );
 
         if (detailedHealth.isError) {
-          console.error(chalk.red(tr('\n❌ Health check failed:')), detailedHealth.content);
+          console.error(
+            chalk.red(tr('\n❌ Health check failed:')),
+            terminalData(detailedHealth.content)
+          );
           process.exit(1);
         }
 

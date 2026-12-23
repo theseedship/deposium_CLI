@@ -4,7 +4,7 @@ import chalk from 'chalk';
 import Table from 'cli-table3';
 import { Marked } from 'marked';
 import { markedTerminal } from 'marked-terminal';
-import { terminalText } from './terminal-text';
+import { terminalData, terminalText } from './terminal-text';
 import boxen from 'boxen';
 import gradient from 'gradient-string';
 import { decodeMcpContent } from './mcp-content';
@@ -38,7 +38,7 @@ export function formatOutput(data: unknown, format: string = 'table'): void {
     formatJSON(data); // Explicit technical output retains the original response.
     return;
   }
-  const decoded = decodeMcpContent(data);
+  const decoded = terminalData(decodeMcpContent(data));
   let searchRendered = false;
   for (const value of decoded.values) {
     if (printSearchResult(value)) {

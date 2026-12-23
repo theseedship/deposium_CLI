@@ -1,5 +1,6 @@
 import { tr } from './i18n';
 import chalk from 'chalk';
+import { terminalText } from './terminal-text';
 
 export interface ChatMessage {
   role: 'user' | 'assistant';
@@ -118,7 +119,7 @@ export class ChatHistory {
       const roleLabel = msg.role === 'user' ? tr('👤 You') : tr('🤖 AI');
 
       console.log(roleColor(`${roleLabel}:`));
-      console.log(chalk.gray(msg.content));
+      console.log(chalk.gray(terminalText(msg.content)));
 
       if (idx < messagesToDisplay.length - 1) {
         console.log(''); // Add spacing between messages

@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased — Security
+
+### Changed
+
+- **The CLI no longer loads a `.env` file from the current directory.** Such a file could silently send your saved API key to another server, or run code through `NODE_OPTIONS`. Export the variables instead, for example with `set -a; source .env; set +a`. Standalone Bun binaries no longer load `.env` or `bunfig.toml` either.
+- A saved API key is only sent to the servers it was saved for. When the app or Edge URL changes, the CLI asks once in a terminal and fails in scripts and JSON output. `DEPOSIUM_API_KEY` and local servers are not affected. Keys saved by earlier versions are bound to the current configuration on first use.
+
+### Fixed
+
+- Refuse redirects to another server instead of forwarding the API key and request body.
+- Remove terminal control sequences from chat answers, prompts, tables, upload results and error messages. JSON output is unchanged.
+- Delete the clear-text `config.json.plaintext.bak` left by the migration to encrypted settings.
+- Mask the key in `config get apiKey`, and make `config delete apiKey` delete it.
+- Describe credential storage accurately: AES-256-CBC with a machine-derived key, protected by file permissions.
+
 ## 1.9.2 — Dependency refresh and reliable local checks
 
 ### Changed

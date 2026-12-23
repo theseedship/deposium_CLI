@@ -8,13 +8,13 @@
     "deposium": "./dist/cli.js"
   },
   "scripts": {
-    "dev": "tsx src/cli.ts",
+    "dev": "tsx --env-file-if-exists=.env src/cli.ts",
     "build": "tsc",
-    "build:bun": "bun build --compile --minify src/cli.ts --outfile dist/deposium",
+    "build:bun": "bun build --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig --minify src/cli.ts --outfile dist/deposium",
     "build:all": "npm run build:bun-linux && npm run build:bun-macos && npm run build:bun-windows",
-    "build:bun-linux": "bun build --compile --target=linux-x64 --minify src/cli.ts --outfile dist/deposium-linux",
-    "build:bun-macos": "bun build --compile --target=darwin-x64 --minify src/cli.ts --outfile dist/deposium-macos",
-    "build:bun-windows": "bun build --compile --target=windows-x64 --minify src/cli.ts --outfile dist/deposium-windows.exe",
+    "build:bun-linux": "bun build --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig --target=linux-x64 --minify src/cli.ts --outfile dist/deposium-linux",
+    "build:bun-macos": "bun build --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig --target=darwin-x64 --minify src/cli.ts --outfile dist/deposium-macos",
+    "build:bun-windows": "bun build --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig --target=windows-x64 --minify src/cli.ts --outfile dist/deposium-windows.exe",
     "start": "node dist/cli.js",
     "install:local": "npm run build && npm link",
     "uninstall:local": "npm unlink -g @deposium/cli",
@@ -60,28 +60,28 @@
     "access": "public"
   },
   "dependencies": {
+    "@inquirer/core": "12.1.1",
     "axios": "^1.21.1",
     "boxen": "^9.0.0",
     "chalk": "^6.0.1",
     "cli-table3": "^0.6.5",
     "commander": "^15.1.0",
     "conf": "^16.0.0",
-    "dotenv": "^18.0.10",
     "glob": "^14.0.6",
     "gradient-string": "^3.0.0",
     "inquirer": "^14.3.0",
     "marked": "^18.2.0",
     "marked-terminal": "^7.3.1",
     "mime-types": "^3.0.2",
-    "ora": "^10.0.0",
-    "@inquirer/core": "12.1.0"
+    "ora": "^10.0.0"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@types/mime-types": "^3.0.1",
     "@types/node": "^22.20.5",
     "@typescript-eslint/eslint-plugin": "^8.72.2",
     "@typescript-eslint/parser": "^8.72.2",
-    "@vitest/coverage-v8": "^5.1.0",
+    "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^10.14.0",
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-prettier": "^5.5.7",
@@ -90,9 +90,8 @@
     "prettier": "^3.10.0",
     "tsx": "^4.23.15",
     "typescript": "^6.0.3",
-    "vitest": "^5.1.0",
-    "yaml": "2.9.1",
-    "@eslint/js": "^10.0.1"
+    "vitest": "^5.1.2",
+    "yaml": "2.9.1"
   },
   "engines": {
     "node": "^22.22.2 || ^24.15.0 || >=26.0.0",

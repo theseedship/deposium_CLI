@@ -1,4 +1,3 @@
-import 'dotenv/config';
 import Conf from 'conf';
 import path from 'path';
 import os from 'os';
@@ -84,7 +83,11 @@ export function enforceUrlSecurity(url: string, options: { insecure?: boolean } 
 }
 
 // ============================================================================
-// Config encryption (AES-256-GCM via Conf encryptionKey)
+// Config obfuscation (AES-256-CBC via Conf encryptionKey)
+//
+// The key is derived from public machine facts, so this only keeps the API key
+// out of casual reads, greps and backups. File permissions (0600 in a 0700
+// directory) are the actual protection against other users.
 // ============================================================================
 
 const CONFIG_DIR = path.join(os.homedir(), '.deposium');
@@ -117,6 +120,7 @@ export function deriveEncryptionKey(): string {
  * If the config file is a JSON document on disk (the pre-encryption
  * format), reads its data, renames the old file to `.plaintext.bak`,
  * and returns the data for re-insertion into the encrypted Conf store.
+ * `removePlaintextBackup` deletes that copy once the data is stored.
  *
  * The encrypted Conf store writes hex-encoded ciphertext, so any file
  * starting with `{` or `[` is plaintext by construction — we use that
@@ -149,6 +153,20 @@ export function migrateIfPlaintext(filePath: string): Record<string, unknown> | 
   } catch {
     // Not valid JSON → already encrypted or fresh install
     return null;
+  }
+}
+
+/**
+ * Delete the clear-text copy a migration leaves behind, including the ones
+ * older CLI versions kept forever. That copy holds the API key.
+ */
+export function removePlaintextBackup(filePath: string): void {
+  try {
+    fs.rmSync(`${filePath}.plaintext.bak`, { force: true });
+  } catch {
+    console.error(
+      chalk.yellow(`⚠️  Delete this file, it holds an API key in clear: ${filePath}.plaintext.bak`)
+    );
   }
 }
 
@@ -191,6 +209,8 @@ const config = new Conf<DeposiumConfig>({
 // Separate encrypted store for credentials (API key)
 interface CredentialsStore {
   apiKey?: string;
+  /** Origins the stored key may be sent to. Absent for keys saved before 1.9.3. */
+  apiKeyOrigins?: string[];
 }
 
 const credentials = new Conf<CredentialsStore>({
@@ -220,6 +240,9 @@ if (legacyApiKey && !credentials.get('apiKey')) {
   credentials.set('apiKey', legacyApiKey);
   config.delete('apiKey');
 }
+
+// Both stores are readable and hold the migrated data: drop the clear-text copy.
+removePlaintextBackup(configFilePath);
 
 export function getConfig(): DeposiumConfig {
   // Priority: Environment variables > Config file > Defaults
@@ -366,12 +389,73 @@ export function getApiKey(): string | undefined {
   return credentials.get('apiKey') ?? config.get('apiKey');
 }
 
+/** Origin of a URL, or `undefined` when it cannot be parsed. */
+function originOf(url: string): string | undefined {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
- * Persist the API key to the credentials store (encrypted, chmod 0600).
+ * Servers a key belongs to when it is saved: the configured app URL, plus the
+ * Edge gateway when it was configured explicitly or when both are the SaaS
+ * defaults. A self-hosted URL never brings the SaaS gateway along.
+ */
+function configuredOrigins(): string[] {
+  const cfg = getConfig();
+  const base = originOf(cfg.deposiumUrl ?? cfg.mcpUrl ?? DEFAULT_DEPOSIUM_URL);
+  const edge =
+    cfg.edgeUrl ??
+    cfg.mcpDirectUrl ??
+    (base === DEFAULT_DEPOSIUM_URL ? DEFAULT_EDGE_URL : undefined);
+  const origins = [base, edge && originOf(edge)].filter((o): o is string => Boolean(o));
+  return [...new Set(origins)];
+}
+
+/**
+ * Persist the API key to the credentials store (encrypted, chmod 0600),
+ * bound to the servers configured right now.
  * Always writes to credentials, never to the main config.
  */
 export function setApiKey(key: string): void {
   credentials.set('apiKey', key);
+  credentials.set('apiKeyOrigins', configuredOrigins());
+}
+
+/**
+ * Origins the stored key may be sent to. A key saved by an older version has
+ * none recorded: it is bound to the current configuration on first use.
+ */
+export function getApiKeyOrigins(): string[] {
+  const saved = credentials.get('apiKeyOrigins');
+  if (saved) return saved;
+  const origins = configuredOrigins();
+  try {
+    credentials.set('apiKeyOrigins', origins);
+  } catch {
+    // Read-only home: the binding still applies to this run.
+  }
+  return origins;
+}
+
+/** Record that the user accepts sending the stored key to this URL's origin. */
+export function trustApiKeyOrigin(url: string): void {
+  const origin = originOf(url);
+  if (origin) credentials.set('apiKeyOrigins', [...new Set([...getApiKeyOrigins(), origin])]);
+}
+
+/** Whether the stored key may be sent to this URL without asking. */
+export function isApiKeyOriginTrusted(url: string): boolean {
+  const origin = originOf(url);
+  if (!origin) return false;
+  // Read first: this binds a key saved by an older version, whatever the URL is.
+  const trusted = getApiKeyOrigins();
+  const host = new URL(url).hostname;
+  // This machine only. `*.local` and 0.0.0.0 stay out: they are not loopback names.
+  if (host === 'localhost' || host === '127.0.0.1' || host === '[::1]') return true;
+  return trusted.includes(origin);
 }
 
 /**
@@ -389,6 +473,7 @@ export function setApiKey(key: string): void {
  */
 export function deleteApiKey(): void {
   credentials.delete('apiKey');
+  credentials.delete('apiKeyOrigins');
   config.delete('apiKey');
 }
 

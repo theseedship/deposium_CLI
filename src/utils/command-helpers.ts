@@ -11,6 +11,7 @@ import { MCPClient, MCPClientOptions } from '../client/mcp-client';
 import { getConfig, getBaseUrl, isInsecureMode, DeposiumConfig } from './config';
 import { ensureAuthenticated } from './auth';
 import { getErrorMessage as _getErrorMessage } from './errors';
+import { terminalData } from './terminal-text';
 
 /**
  * Re-export of the error-message extractor — many command modules need
@@ -96,7 +97,7 @@ export function resolveTenantSpace(
  * @param silent - If true, suppress detailed error output
  */
 export function handleCommandError(error: unknown, silent: boolean = false): never {
-  const message = error instanceof Error ? getErrorMessage(error) : String(error);
+  const message = getErrorMessage(error);
 
   if (!silent) {
     console.error(chalk.red(tr('\n❌ Error:')), message);
@@ -210,7 +211,7 @@ export async function runMcpTool<T = unknown>(
   }
   const result = await client.callTool(toolName, args, { spinner: opts.spinner ?? true });
   if (result.isError) {
-    console.error(chalk.red(tr('\n❌ {0} failed:', opts.label)), result.content);
+    console.error(chalk.red(tr('\n❌ {0} failed:', opts.label)), terminalData(result.content));
     process.exit(1);
   }
   return result.content as T;

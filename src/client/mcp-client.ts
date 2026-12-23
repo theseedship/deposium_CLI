@@ -39,6 +39,7 @@ import chalk from 'chalk';
 import ora from 'ora';
 import { decodeMcpContent, mcpErrorMessage } from '../utils/mcp-content';
 import { createBatchUploadStream } from '../utils/batch-upload-stream';
+import { fetchWithoutRedirect, sameOriginRedirectsOnly } from './redirects';
 
 import pkg from '../../package.json';
 
@@ -225,6 +226,7 @@ export class MCPClient {
       baseURL: this.baseUrl,
       timeout: options.timeout ?? 300000, // 5 minutes for long-running operations
       headers,
+      beforeRedirect: sameOriginRedirectsOnly(this.baseUrl),
     });
   }
 
@@ -461,7 +463,7 @@ export class MCPClient {
         body,
         duplex: 'half',
       };
-      response = await fetch(url, request);
+      response = await fetchWithoutRedirect(url, request);
     } catch (error) {
       if (hasErrorCauseWithCode(error, 'ECONNREFUSED')) {
         throw connectionRefusedError(this.baseUrl);

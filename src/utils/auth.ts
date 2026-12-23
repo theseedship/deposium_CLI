@@ -1,9 +1,18 @@
 import { tr } from './i18n';
 import inquirer from 'inquirer';
 import chalk from 'chalk';
-import { getApiKey, setApiKey, hasApiKey } from './config';
+import {
+  getApiKey,
+  getApiKeyOrigins,
+  hasApiKey,
+  isApiKeyOriginTrusted,
+  setApiKey,
+  trustApiKeyOrigin,
+} from './config';
 import { getErrorMessage, hasErrorCauseWithCode, isErrorWithCode } from './errors';
 import { connectionRefusedError } from '../client/http-errors';
+import { fetchWithoutRedirect } from '../client/redirects';
+import { terminalText } from './terminal-text';
 
 /**
  * Reject `dep_svc_*` keys at the CLI boundary.
@@ -21,7 +30,7 @@ import { connectionRefusedError } from '../client/http-errors';
  * @throws Error with actionable hint if `key` starts with `dep_svc_`.
  */
 export function assertNotServiceKey(key: string, source: 'env' | 'stored' | 'prompt'): void {
-  if (!key.startsWith('dep_svc_')) return;
+  if (!key.trim().startsWith('dep_svc_')) return;
 
   const sourceHint =
     source === 'env'
@@ -76,7 +85,7 @@ export async function promptApiKey(): Promise<string> {
  */
 export async function validateApiKeyWithServer(baseUrl: string, apiKey: string): Promise<boolean> {
   try {
-    const response = await fetch(`${baseUrl}/api/auth/validate-key`, {
+    const response = await fetchWithoutRedirect(`${baseUrl}/api/auth/validate-key`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -132,6 +141,48 @@ export function isNetworkDownError(error: unknown): boolean {
 }
 
 /**
+ * Stop the stored key from following a changed server URL.
+ *
+ * The key is only sent to the servers it was saved for. For any other origin
+ * the user confirms once, in a terminal; scripts and JSON output get an error.
+ * A key passed through `DEPOSIUM_API_KEY` is explicit and is not concerned.
+ */
+export async function approveStoredKeyFor(
+  url: string,
+  options: { machineReadable?: boolean } = {}
+): Promise<void> {
+  if (process.env.DEPOSIUM_API_KEY?.trim() || !hasApiKey() || isApiKeyOriginTrusted(url)) return;
+
+  const target = terminalText(url);
+  const known = getApiKeyOrigins().map(terminalText).join(', ');
+  if (!options.machineReadable && process.stdin.isTTY && process.stdout.isTTY) {
+    const { send } = await inquirer.prompt<{ send: boolean }>([
+      {
+        type: 'confirm',
+        name: 'send',
+        default: false,
+        message: tr(
+          'Your saved API key belongs to {0}. Also send it to {1} from now on?',
+          known,
+          target
+        ),
+      },
+    ]);
+    if (send) {
+      trustApiKeyOrigin(url);
+      return;
+    }
+  }
+  throw new Error(
+    tr(
+      'Saved API key not sent: it belongs to {0}, not to {1}. Check the server URL, then run the command in a terminal to approve it, or set DEPOSIUM_API_KEY for this server.',
+      known,
+      target
+    )
+  );
+}
+
+/**
  * Ensure user is authenticated, with retry logic.
  *
  * Resolution priority mirrors `getConfig().apiKey`:
@@ -158,6 +209,7 @@ export async function ensureAuthenticated(
   if (hasApiKey()) {
     const existingKey = getApiKey() as string;
     assertNotServiceKey(existingKey, 'stored');
+    await approveStoredKeyFor(baseUrl, options);
 
     try {
       const isValid = await validateApiKeyWithServer(baseUrl, existingKey);
