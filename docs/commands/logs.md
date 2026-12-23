@@ -1,5 +1,7 @@
 # Logs Command
 
+The server log buffer is shared by every tenant, so the server only serves it to platform callers. From CLI 1.10.0 these commands are hidden from help and refused locally. The reference below describes parameters, not an available SaaS user feature.
+
 The `logs` command group allows viewing, searching, and managing MCP server logs directly from the CLI.
 
 ## Usage

@@ -1,6 +1,7 @@
 import { Command } from 'commander';
 import chalk from 'chalk';
 import { formatOutput } from '../utils/formatter';
+import { getConfig } from '../utils/config';
 import {
   commandProgress,
   initializeCommand,
@@ -13,15 +14,29 @@ export const queryHistoryCommand = new Command('query-history')
   .alias('qh')
   .description('Query history tracking and analytics');
 
+/** Only sent when chosen: the server fills in the tenant of the API key. */
+function tenantOf(options: { tenant?: string }): string | undefined {
+  const tenant = options.tenant ?? getConfig().defaultTenant;
+  return tenant === 'default' ? undefined : tenant;
+}
+
+/** ISO date of the start of a range such as `24h` or `7d`. */
+function startOf(range: string): string {
+  const match = /^(\d+)([hd])$/.exec(range);
+  if (!match) throw new Error(`Invalid --time-range: '${range}'. Use for example 24h or 7d.`);
+  const hours = Number(match[1]) * (match[2] === 'd' ? 24 : 1);
+  return new Date(Date.now() - hours * 3_600_000).toISOString();
+}
+
 // query.log - Log a query
 queryHistoryCommand
   .command('log')
   .description('Log a query to history')
   .argument('<query>', 'Query text')
-  .option('--user-id <id>', 'User ID')
-  .option('--engine <engine>', 'Engine used (sql|pgq|cypher)')
+  .option('-t, --tenant <id>', 'Tenant ID')
+  .option('--tool <name>', 'Tool that ran the query', 'manual')
   .option('--results <number>', 'Number of results returned')
-  .option('--latency <ms>', 'Query latency in milliseconds')
+  .option('--latency <ms>', 'Query latency in milliseconds', '0')
   .option('-f, --format <type>', 'Output format (json|table|markdown)', 'table')
   .option('--silent', 'Suppress progress messages')
   .action(
@@ -30,17 +45,19 @@ queryHistoryCommand
         machineReadable: options.format?.toLowerCase() === 'json',
       });
 
+      const results = parseOptionalInt(options.results, '--results');
+
       if (commandProgress(options)) console.log(chalk.bold('\n📝 Logging query...\n'));
 
       const content = await runMcpTool(
         client,
         'query_log',
         {
-          query,
-          user_id: options.userId,
-          engine: options.engine,
-          results: parseOptionalInt(options.results, '--results'),
-          latency: parseOptionalInt(options.latency, '--latency'),
+          tenant_id: tenantOf(options),
+          tool_name: options.tool,
+          query_params: { query },
+          execution_time_ms: parseIntOrThrow(options.latency, '--latency'),
+          ...(results === undefined ? {} : { metadata: { results } }),
         },
         { label: 'Query log', spinner: commandProgress(options) }
       );
@@ -52,11 +69,11 @@ queryHistoryCommand
 // query.export - Export query history
 queryHistoryCommand
   .command('export')
-  .description('Export query history to file')
-  .option('--user-id <id>', 'Filter by user ID')
-  .option('--format <type>', 'Export format (json|csv)', 'json')
-  .option('--output <path>', 'Output file path')
-  .option('--time-range <range>', 'Time range (1h|24h|7d|30d)', '24h')
+  .description('Export query history to a Parquet file on the server and show its location')
+  .option('-t, --tenant <id>', 'Tenant ID')
+  .option('--include-results', 'Include the query results')
+  .option('-f, --format <type>', 'Output format (json|table|markdown)', 'table')
+  .option('--time-range <range>', 'Time range, e.g. 24h or 7d', '24h')
   .option('--silent', 'Suppress progress messages')
   .action(
     withErrorHandling(async (options) => {
@@ -70,10 +87,9 @@ queryHistoryCommand
         client,
         'query_export',
         {
-          user_id: options.userId,
-          format: options.format,
-          output: options.output,
-          time_range: options.timeRange,
+          tenant_id: tenantOf(options),
+          start_date: startOf(options.timeRange),
+          include_results: options.includeResults ?? false,
         },
         { label: 'Export', spinner: commandProgress(options) }
       );
@@ -86,10 +102,10 @@ queryHistoryCommand
 queryHistoryCommand
   .command('retrieve')
   .description('Retrieve query history')
-  .option('--user-id <id>', 'Filter by user ID')
+  .option('-t, --tenant <id>', 'Tenant ID')
   .option('--limit <number>', 'Number of queries', '50')
-  .option('--offset <number>', 'Pagination offset', '0')
-  .option('--engine <engine>', 'Filter by engine')
+  .option('--time-range <range>', 'Only recent queries, e.g. 24h or 7d')
+  .option('--query-type <type>', 'Filter by query type')
   .option('-f, --format <type>', 'Output format (json|table|markdown)', 'table')
   .option('--silent', 'Suppress progress messages')
   .action(
@@ -104,10 +120,10 @@ queryHistoryCommand
         client,
         'query_retrieve',
         {
-          user_id: options.userId,
+          tenant_id: tenantOf(options),
           limit: parseIntOrThrow(options.limit, '--limit'),
-          offset: parseIntOrThrow(options.offset, '--offset'),
-          engine: options.engine,
+          start_date: options.timeRange ? startOf(options.timeRange) : undefined,
+          query_type: options.queryType,
         },
         { label: 'Retrieve', spinner: commandProgress(options) }
       );
@@ -120,9 +136,9 @@ queryHistoryCommand
 queryHistoryCommand
   .command('stats')
   .description('Get query history statistics')
-  .option('--user-id <id>', 'Filter by user ID')
-  .option('--time-range <range>', 'Time range (1h|24h|7d|30d)', '24h')
-  .option('--group-by <field>', 'Group by field (engine|user|hour|day)')
+  .option('-t, --tenant <id>', 'Tenant ID')
+  .option('--period <period>', 'Aggregation period (hour|day|week|month)', 'day')
+  .option('--group-by <fields>', 'Comma-separated fields (user|tool|type|status)')
   .option('-f, --format <type>', 'Output format (json|table|markdown)', 'table')
   .option('--silent', 'Suppress progress messages')
   .action(
@@ -137,9 +153,9 @@ queryHistoryCommand
         client,
         'query_stats',
         {
-          user_id: options.userId,
-          time_range: options.timeRange,
-          group_by: options.groupBy,
+          tenant_id: tenantOf(options),
+          period: options.period,
+          group_by: options.groupBy?.split(',').map((field: string) => field.trim()),
         },
         { label: 'Stats', spinner: commandProgress(options) }
       );

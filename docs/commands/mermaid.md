@@ -37,7 +37,7 @@ deposium mermaid generate <type> [options]
 
 **Arguments:**
 
-- `type`: Diagram type (`flowchart`, `sequence`, `class`, `er`, `gantt`, `pie`).
+- `type`: Diagram type (`graph`, `flowchart`, `sequence`, `gantt`, `state`, `er`, `journey`).
 
 **Options:**
 

@@ -21,6 +21,7 @@ deposium upload-batch <pattern> [options]
 
 - `--space-id <id>`: Target space ID for the upload.
 - `--folder-id <id>`: Target folder ID within the space.
+- With a wildcard, links to files outside the named folder are skipped. Name such a file explicitly to upload it.
 - `--dry-run`: Show files found and estimated cost without uploading.
 
 ## Examples

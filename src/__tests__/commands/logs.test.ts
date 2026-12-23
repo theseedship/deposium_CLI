@@ -48,33 +48,16 @@ describe('logs command', () => {
     expect(names).toEqual(expect.arrayContaining(['view', 'stats', 'clear', 'search']));
   });
 
-  it('view subcommand calls view_logs with default level=info, limit=100', async () => {
-    mockCallTool.mockResolvedValue({ content: [], isError: false });
-    await logsCommand.parseAsync(['node', 'test', 'view', '--silent']);
-    expect(mockCallTool).toHaveBeenCalledWith(
-      'view_logs',
-      expect.objectContaining({ level: 'info', limit: 100 }),
-      expect.any(Object)
-    );
-  });
-
-  it('clear subcommand calls clear_logs', async () => {
-    mockCallTool.mockResolvedValue({ content: 'ok', isError: false });
-    await logsCommand.parseAsync(['node', 'test', 'clear', '--confirm', '--silent']);
-    expect(mockCallTool).toHaveBeenCalledWith('clear_logs', {}, expect.any(Object));
-  });
-
-  it('handles isError gracefully', async () => {
-    mockCallTool.mockResolvedValue({ content: 'failed', isError: true });
-    await logsCommand.parseAsync(['node', 'test', 'view', '--silent']);
-    expect(consoleErrorSpy).toHaveBeenCalled();
-    expect(exitSpy).toHaveBeenCalledWith(1);
-  });
-
-  it('handles network errors gracefully', async () => {
-    mockCallTool.mockRejectedValue(new Error('Network error'));
-    await logsCommand.parseAsync(['node', 'test', 'view', '--silent']);
-    expect(consoleErrorSpy).toHaveBeenCalled();
-    expect(exitSpy).toHaveBeenCalledWith(1);
-  });
+  it.each([['view'], ['stats'], ['clear', '--confirm'], ['search', 'x']])(
+    '%s is refused locally: the server keeps logs for platform callers',
+    async (...args) => {
+      await logsCommand.parseAsync(['node', 'test', ...args, '--silent']);
+      expect(mockCallTool).not.toHaveBeenCalled();
+      expect(consoleErrorSpy).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.stringContaining('server-internal')
+      );
+      expect(exitSpy).toHaveBeenCalledWith(1);
+    }
+  );
 });

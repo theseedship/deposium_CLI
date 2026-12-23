@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.10.0 — Commands realigned with the server
+
+The server refused or silently ignored the options replaced below.
+
+### Changed
+
+- `graph analyze <node-id>` takes a node and `--type centrality|community|importance`.
+- `leanrag aggregate` builds the clusters of a space (`--min-cluster-size`, `--force-rebuild`); `leanrag analyze` takes no query; `leanrag retrieve` loses `--rerank`.
+- `query-history` commands send the fields the server requires. New: `--tool`, `--query-type`, `--period`, `--include-results`. Removed: `--user-id` (always yours), `--engine`, `--offset`, `--output`.
+- `mermaid generate` accepts the diagram types of the server. `corpus freshness --sources` becomes `--no-check-sources`.
+- `ui` commands lose `--port`; `search-ui` and `embeddings-monitor` take `--space`.
+- `evaluate graph --max-nodes` and `evaluate quality --language` are removed; `evaluate quality` requires `--test-cases`.
+- `logs` commands are hidden and refused locally: the server reserves them for platform callers.
+
+### Fixed
+
+- `leanrag retrieve` and `mermaid query` send the query, and `corpus eval-snapshot` its interval, under the names the server reads.
+- `DEBUG=*` no longer prints the API key.
+- `upload-batch` with a wildcard skips links to files outside the named folder.
+- The API key check stops after 15 seconds instead of waiting forever.
+
 ## 1.9.4 — Fixes
 
 ### Changed

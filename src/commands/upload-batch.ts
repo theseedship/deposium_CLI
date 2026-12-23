@@ -16,8 +16,8 @@
 import { Command } from 'commander';
 import chalk from 'chalk';
 import ora from 'ora';
-import { glob } from 'glob';
-import { stat } from 'fs/promises';
+import { Glob } from 'glob';
+import { realpath, stat } from 'fs/promises';
 import * as path from 'path';
 import * as mimeTypes from 'mime-types';
 import { divider, createInfoBox } from '../utils/formatter';
@@ -87,13 +87,50 @@ const MAX_INLINE_SIZE = 10 * 1024 * 1024; // 10MB
 const MAX_BATCH_SIZE = 100 * 1024 * 1024; // 100MB
 const MAX_FILES = 10;
 
+/**
+ * A pattern only covers the folder it names: a link found there must not pull
+ * in a file from elsewhere (an unpacked archive can hold one to `~/.ssh`).
+ * A file named without wildcard is an explicit choice and is kept.
+ *
+ * The folders come from glob's own parsing, so that braces and escaped
+ * characters mean the same thing here and in the search.
+ */
+async function withoutOutsideLinks(
+  globber: Glob<{ absolute: true; nodir: true }>,
+  files: string[]
+): Promise<string[]> {
+  const named = globber.patterns.map((pattern) => {
+    const literal: string[] = [];
+    for (let part: typeof pattern | null = pattern; part?.isString(); part = part.rest())
+      literal.push(String(part.pattern()));
+    return realpath(path.resolve(...literal)).catch(() => undefined);
+  });
+  const bases = (await Promise.all(named)).filter((base) => base !== undefined);
+
+  const kept: string[] = [];
+  for (const file of files) {
+    const target = await realpath(file).catch(() => file);
+    const inside = bases.some((base) => {
+      const relative = path.relative(base, target);
+      return relative.split(path.sep)[0] !== '..' && !path.isAbsolute(relative);
+    });
+    if (inside) kept.push(file);
+    else
+      console.log(
+        chalk.yellow(`⚠️  Skipping ${file}: it links to a file outside the folder you named`)
+      );
+  }
+  return kept;
+}
+
 /** Resolve glob pattern to validated file infos */
 async function resolveFiles(pattern: string): Promise<FileInfo[]> {
   const spinner = ora('Finding files...').start();
 
   let files: string[];
   try {
-    files = await glob(pattern, { absolute: true, nodir: true });
+    const globber = new Glob(pattern, { absolute: true, nodir: true });
+    files = await withoutOutsideLinks(globber, await globber.walk());
   } catch (error: unknown) {
     spinner.fail('Failed to process pattern');
     console.log(chalk.red(`Error: ${getErrorMessage(error)}`));

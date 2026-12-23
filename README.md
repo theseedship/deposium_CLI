@@ -52,7 +52,7 @@ Detailed documentation is available in the `docs/` directory:
 | **[health](docs/commands/health.md)**                         | System health and connectivity                 |
 | **[intelligence](docs/commands/intelligence.md)**             | AI query analysis and hints                    |
 | **[leanrag](docs/commands/leanrag.md)**                       | Optimized retrieval (LeanRAG)                  |
-| **[logs](docs/commands/logs.md)**                             | View and search server logs                    |
+| **[logs](docs/commands/logs.md)**                             | Server logs (platform operators only)          |
 | **[mermaid](docs/commands/mermaid.md)**                       | Diagram generation and querying                |
 | **[query-history](docs/commands/query-history.md)**           | Track and analyze query history                |
 | **[search](docs/commands/search.md)**                         | Document search (Vector/BM25 FTS)              |

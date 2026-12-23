@@ -39,6 +39,11 @@ vi.mock('../../utils/config', () => ({
 import { evaluateCommand } from '../../commands/evaluate';
 import { corpusCommand } from '../../commands/corpus';
 import { searchCommand } from '../../commands/search';
+import { graphCommand } from '../../commands/graph';
+import { leanragCommand } from '../../commands/leanrag';
+import { mermaidCommand } from '../../commands/mermaid';
+import { queryHistoryCommand } from '../../commands/query-history';
+import { uiCommand } from '../../commands/ui';
 
 /** Assert the exact payload — no extra keys, no missing keys. */
 function expectExactPayload(toolName: string, payload: Record<string, unknown>): void {
@@ -232,5 +237,102 @@ describe('MCP tool contract — outbound payloads', () => {
       query: 'find things',
       top_k: 10,
     });
+  });
+});
+
+// Checked against the server schemas (deposium_MCPs) on 2026-12-23.
+describe('MCP tool contract — tools realigned in 1.10.0', () => {
+  const scope = { tenant_id: 't1', space_id: 's1' };
+  const iso = expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/);
+
+  beforeEach(() => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    mockCallTool.mockReset();
+    mockCallTool.mockResolvedValue({ content: {}, isError: false });
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it.each([
+    [
+      graphCommand,
+      'analyze n1 --type importance',
+      'graph_analyze',
+      { ...scope, node_id: 'n1', analysis_type: 'importance' },
+    ],
+    [
+      leanragCommand,
+      'retrieve q -k 5',
+      'leanrag_retrieve',
+      { ...scope, query: 'q', max_anchors: 5 },
+    ],
+    [
+      leanragCommand,
+      'aggregate --min-cluster-size 3',
+      'leanrag_aggregate',
+      { ...scope, min_cluster_size: 3, force_rebuild: false },
+    ],
+    [leanragCommand, 'analyze', 'leanrag_analyze', scope],
+    [
+      mermaidCommand,
+      'generate er --data {} --title T',
+      'mermaid_generate',
+      { diagram_type: 'er', data: {}, options: { title: 'T' } },
+    ],
+    [mermaidCommand, 'query login -k 5', 'mermaid_query', { ...scope, pattern: 'login', limit: 5 }],
+    [
+      corpusCommand,
+      'eval-snapshot --interval 60',
+      'corpus_realtime_eval',
+      { ...scope, evaluation_interval: 60 },
+    ],
+    [
+      corpusCommand,
+      'freshness --no-check-sources',
+      'corpus_freshness',
+      { ...scope, check_sources: false },
+    ],
+    [evaluateCommand, 'graph', 'evaluate_graph', scope],
+    [
+      evaluateCommand,
+      'quality x --test-cases []',
+      'evaluate_quality',
+      { code: 'x', test_cases: [] },
+    ],
+    [uiCommand, 'search-ui', 'ui_show_search', scope],
+    [uiCommand, 'embeddings-monitor', 'ui_show_embeddings', scope],
+    [uiCommand, 'health-monitor --refresh 5', 'ui_show_health', { refresh_interval: 5000 }],
+    [
+      queryHistoryCommand,
+      'log q --latency 12 --results 3',
+      'query_log',
+      {
+        tenant_id: 't1',
+        tool_name: 'manual',
+        query_params: { query: 'q' },
+        execution_time_ms: 12,
+        metadata: { results: 3 },
+      },
+    ],
+    [
+      queryHistoryCommand,
+      'export --time-range 7d',
+      'query_export',
+      { tenant_id: 't1', start_date: iso, include_results: false },
+    ],
+    [
+      queryHistoryCommand,
+      'retrieve --query-type search',
+      'query_retrieve',
+      { tenant_id: 't1', limit: 50, query_type: 'search' },
+    ],
+    [
+      queryHistoryCommand,
+      'stats --group-by tool,status',
+      'query_stats',
+      { tenant_id: 't1', period: 'day', group_by: ['tool', 'status'] },
+    ],
+  ])('%#: %s %s', async (command, args, tool, payload) => {
+    await command.parseAsync(['node', 'test', ...args.split(' ')]);
+    expectExactPayload(tool, payload);
   });
 });

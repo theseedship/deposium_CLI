@@ -14,7 +14,7 @@ that every operation is enabled for a public user key.
 - **[settings](settings.md)**: Language and an authorized default space (CLI 1.8.0+).
 - **[config](config.md)**: Manage local configuration settings.
 - **[health](health.md)**: Check connectivity and status of Deposium services.
-- **[logs](logs.md)**: View and search MCP server logs.
+- **[logs](logs.md)**: MCP server logs (platform operators only).
 
 ## Search & Discovery
 

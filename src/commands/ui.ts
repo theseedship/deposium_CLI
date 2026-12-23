@@ -4,6 +4,7 @@ import { formatOutput } from '../utils/formatter';
 import {
   commandProgress,
   initializeCommand,
+  resolveTenantSpace,
   withErrorHandling,
   runMcpTool,
 } from '../utils/command-helpers';
@@ -17,7 +18,6 @@ export const uiCommand = new Command('ui').description(
 uiCommand
   .command('dashboard')
   .description('Fetch the HTML dashboard resource (requires an MCP app host)')
-  .option('--port <number>', 'Server port', '8080')
   .option('-f, --format <type>', 'Output format (json|table|markdown)', 'table')
   .option('--silent', 'Suppress progress messages')
   .action(
@@ -31,7 +31,7 @@ uiCommand
       const content = await runMcpTool(
         client,
         'ui_show_dashboard',
-        { port: parseIntOrThrow(options.port, '--port') },
+        {},
         { label: 'Dashboard', spinner: commandProgress(options) }
       );
 
@@ -43,21 +43,23 @@ uiCommand
 uiCommand
   .command('search-ui')
   .description('Fetch the visual search resource (requires an MCP app host)')
-  .option('--port <number>', 'Server port', '8081')
+  .option('-t, --tenant <id>', 'Tenant ID')
+  .option('-s, --space <id>', 'Space ID')
   .option('-f, --format <type>', 'Output format (json|table|markdown)', 'table')
   .option('--silent', 'Suppress progress messages')
   .action(
     withErrorHandling(async (options) => {
-      const { client } = await initializeCommand({
+      const { config, client } = await initializeCommand({
         machineReadable: options.format?.toLowerCase() === 'json',
       });
+      const { tenantId, spaceId } = resolveTenantSpace(options, config);
 
       if (commandProgress(options)) console.log(chalk.bold('\n🔍 Fetching search interface...\n'));
 
       const content = await runMcpTool(
         client,
         'ui_show_search',
-        { port: parseIntOrThrow(options.port, '--port') },
+        { tenant_id: tenantId, space_id: spaceId },
         { label: 'Search UI', spinner: commandProgress(options) }
       );
 
@@ -69,7 +71,6 @@ uiCommand
 uiCommand
   .command('health-monitor')
   .description('Fetch the health monitor resource (requires an MCP app host)')
-  .option('--port <number>', 'Server port', '8082')
   .option('--refresh <seconds>', 'Refresh interval in seconds', '5')
   .option('-f, --format <type>', 'Output format (json|table|markdown)', 'table')
   .option('--silent', 'Suppress progress messages')
@@ -85,8 +86,7 @@ uiCommand
         client,
         'ui_show_health',
         {
-          port: parseIntOrThrow(options.port, '--port'),
-          refresh_interval: parseIntOrThrow(options.refresh, '--refresh'),
+          refresh_interval: parseIntOrThrow(options.refresh, '--refresh') * 1000,
         },
         { label: 'Health monitor', spinner: commandProgress(options) }
       );
@@ -99,7 +99,6 @@ uiCommand
 uiCommand
   .command('tools-explorer')
   .description('Fetch the tools explorer resource (requires an MCP app host)')
-  .option('--port <number>', 'Server port', '8083')
   .option('-f, --format <type>', 'Output format (json|table|markdown)', 'table')
   .option('--silent', 'Suppress progress messages')
   .action(
@@ -113,7 +112,7 @@ uiCommand
       const content = await runMcpTool(
         client,
         'ui_show_tools',
-        { port: parseIntOrThrow(options.port, '--port') },
+        {},
         { label: 'Tools explorer', spinner: commandProgress(options) }
       );
 
@@ -125,15 +124,16 @@ uiCommand
 uiCommand
   .command('embeddings-monitor')
   .description('Fetch the embeddings monitor resource (requires an MCP app host)')
-  .option('--port <number>', 'Server port', '8084')
-  .option('--refresh <seconds>', 'Refresh interval in seconds', '10')
+  .option('-t, --tenant <id>', 'Tenant ID')
+  .option('-s, --space <id>', 'Space ID')
   .option('-f, --format <type>', 'Output format (json|table|markdown)', 'table')
   .option('--silent', 'Suppress progress messages')
   .action(
     withErrorHandling(async (options) => {
-      const { client } = await initializeCommand({
+      const { config, client } = await initializeCommand({
         machineReadable: options.format?.toLowerCase() === 'json',
       });
+      const { tenantId, spaceId } = resolveTenantSpace(options, config);
 
       if (commandProgress(options))
         console.log(chalk.bold('\n⚡ Fetching embeddings monitor...\n'));
@@ -141,10 +141,7 @@ uiCommand
       const content = await runMcpTool(
         client,
         'ui_show_embeddings',
-        {
-          port: parseIntOrThrow(options.port, '--port'),
-          refresh_interval: parseIntOrThrow(options.refresh, '--refresh'),
-        },
+        { tenant_id: tenantId, space_id: spaceId },
         { label: 'Embeddings monitor', spinner: commandProgress(options) }
       );
 

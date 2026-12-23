@@ -88,7 +88,6 @@ deposium evaluate graph [options]
 
 - `-t, --tenant <id>`: Tenant ID.
 - `-s, --space <id>`: Space ID.
-- `--max-nodes <number>`: Maximum nodes to visualize (default: 100).
 - `-f, --format <type>`: Output format.
 
 ### `quality`
@@ -105,6 +104,5 @@ deposium evaluate quality <code> [options]
 
 **Options:**
 
-- `--test-cases <json>`: JSON string of test cases.
-- `--language <lang>`: Programming language.
+- `--test-cases <json>`: **Required**. JSON array of `{ "input": ..., "expected_output": ... }`.
 - `-f, --format <type>`: Output format.

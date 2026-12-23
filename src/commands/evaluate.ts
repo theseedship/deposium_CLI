@@ -161,7 +161,6 @@ evaluateCommand
   .description('Generate graph visualization and quality metrics')
   .option('-t, --tenant <id>', 'Tenant ID')
   .option('-s, --space <id>', 'Space ID')
-  .option('--max-nodes <number>', 'Maximum nodes to visualize', '100')
   .option('-f, --format <type>', 'Output format (json|table|markdown)', 'table')
   .option('--silent', 'Suppress progress messages')
   .action(
@@ -180,7 +179,6 @@ evaluateCommand
         {
           tenant_id: tenantId,
           space_id: spaceId,
-          max_nodes: parseIntOrThrow(options.maxNodes, '--max-nodes'),
         },
         { label: 'Graph evaluation', spinner: commandProgress(options) }
       );
@@ -194,8 +192,10 @@ evaluateCommand
   .command('quality')
   .description('Assess code quality with test cases')
   .argument('<code>', 'Code to assess')
-  .option('--test-cases <json>', 'Test cases JSON')
-  .option('--language <lang>', 'Programming language', 'javascript')
+  .requiredOption(
+    '--test-cases <json>',
+    'Test cases as JSON: [{"input": ..., "expected_output": ...}]'
+  )
   .option('-f, --format <type>', 'Output format (json|table|markdown)', 'table')
   .option('--silent', 'Suppress progress messages')
   .action(
@@ -206,9 +206,7 @@ evaluateCommand
 
       if (commandProgress(options)) console.log(chalk.bold('\n🔍 Assessing code quality...\n'));
 
-      const testCases = options.testCases
-        ? safeParseJSON<unknown[]>(options.testCases, '--test-cases')
-        : undefined;
+      const testCases = safeParseJSON<unknown[]>(options.testCases, '--test-cases');
 
       const content = await runMcpTool(
         client,
@@ -216,7 +214,6 @@ evaluateCommand
         {
           code,
           test_cases: testCases,
-          language: options.language,
         },
         { label: 'Quality assessment', spinner: commandProgress(options) }
       );

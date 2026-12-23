@@ -191,6 +191,11 @@ const INTERNAL_CLI_TOOLS = new Set([
   'duckdb_mcp_status',
   'duckdb_query_mcp',
   'query_cleanup',
+  // The log buffer is shared by every tenant: platform callers only.
+  'view_logs',
+  'search_logs',
+  'get_log_stats',
+  'clear_logs',
 ]);
 
 export async function runMcpTool<T = unknown>(

@@ -44,13 +44,14 @@ export const graphCommand = new Command('graph')
   )
   .addCommand(
     new Command('analyze')
-      .description('Cluster and centrality analysis')
+      .description('Centrality, community or importance of a node')
+      .argument('<node-id>', 'Node ID')
       .option('-t, --tenant <id>', 'Tenant ID')
       .option('-s, --space <id>', 'Space ID')
-      .option('--algorithm <type>', 'Analysis algorithm (pagerank|betweenness|clustering)')
+      .option('--type <type>', 'Analysis type (centrality|community|importance)', 'centrality')
       .option('-f, --format <type>', 'Output format (json|table)', 'table')
       .action(
-        withErrorHandling(async (options) => {
+        withErrorHandling(async (nodeId: string, options) => {
           const { config, client } = await initializeCommand();
           const { tenantId, spaceId } = resolveTenantSpace(options, config);
 
@@ -62,7 +63,8 @@ export const graphCommand = new Command('graph')
             {
               tenant_id: tenantId,
               space_id: spaceId,
-              algorithm: options.algorithm,
+              node_id: nodeId,
+              analysis_type: options.type,
             },
             { label: 'Analysis' }
           );

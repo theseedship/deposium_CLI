@@ -14,7 +14,7 @@ deposium leanrag [command] [options]
 
 ### `retrieve`
 
-Performs an optimized retrieval with optional ranking.
+Performs an optimized retrieval.
 
 ```bash
 deposium leanrag retrieve <query> [options]
@@ -28,40 +28,35 @@ deposium leanrag retrieve <query> [options]
 
 - `-t, --tenant <id>`: Tenant ID (defaults to config).
 - `-s, --space <id>`: Space ID (defaults to config).
-- `-k, --top-k <number>`: Number of results to retrieve (default: 10).
-- `--rerank`: Enable reranking of results.
+- `-k, --top-k <number>`: Maximum number of anchor entities (default: 10).
 - `-f, --format <type>`: Output format (json|table|markdown).
 - `--silent`: Suppress progress messages.
 
 ### `aggregate`
 
-Aggregates and ranks results from multiple sources or passes.
+Groups the entities of a space into semantic clusters. It changes the space's
+index, so the API key needs the `write` scope.
 
 ```bash
-deposium leanrag aggregate <results> [options]
+deposium leanrag aggregate [options]
 ```
-
-**Arguments:**
-
-- `results`: JSON string of results to aggregate.
 
 **Options:**
 
-- `--strategy <type>`: Aggregation strategy: `reciprocal_rank` or `weighted` (default: `reciprocal_rank`).
+- `-t, --tenant <id>`: Tenant ID.
+- `-s, --space <id>`: Space ID.
+- `--min-cluster-size <number>`: Minimum entities per cluster.
+- `--force-rebuild`: Rebuild existing clusters.
 - `-f, --format <type>`: Output format (json|table|markdown).
 - `--silent`: Suppress progress messages.
 
 ### `analyze`
 
-Analyzes a query using the LeanRAG method to determine the best retrieval properties.
+Analyzes the LeanRAG index of a space.
 
 ```bash
-deposium leanrag analyze <query> [options]
+deposium leanrag analyze [options]
 ```
-
-**Arguments:**
-
-- `query`: The query text to analyze.
 
 **Options:**
 
