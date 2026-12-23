@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.2.0 — Chat and ask through the Deposium app
 
 ### Changed
 
