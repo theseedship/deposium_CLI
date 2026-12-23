@@ -11,7 +11,7 @@ import type {
   SSEChatPrompt,
   SSEVerification,
 } from './client/mcp-client';
-import { getConfig, getEdgeUrl, getMcpDirectUrl } from './utils/config';
+import { getChatServer, getConfig, getMcpDirectUrl } from './utils/config';
 import { createTitleBox } from './utils/formatter';
 import { ChatHistory } from './utils/chat-history';
 import { getErrorMessage, initializeCommand } from './utils/command-helpers';
@@ -38,7 +38,7 @@ export interface ChatOptions {
   space?: string;
   /** Show every verification diagnostic rather than a compact summary. */
   verbose?: boolean;
-  /** Bypass Edge Runtime and connect directly to MCP server (dev only) */
+  /** Bypass the Deposium app and connect directly to MCP server (dev only) */
   direct?: boolean;
   /**
    * HITL policy. Defaults to `prompt` when stdin is a TTY, `fail` otherwise
@@ -63,26 +63,25 @@ export async function startChat(options: ChatOptions = {}): Promise<void> {
   // Resolve URLs + print mode banner FIRST, BEFORE any prompt that
   // could come out of initializeCommand → ensureAuthenticated. If the
   // user has no stored API key, they get prompted; we want them to
-  // see which mode (Edge / Direct) they're authenticating against
+  // see which server they're authenticating against
   // before typing their secret.
   const config = getConfig();
   const onAmbiguous = resolveOnAmbiguousMode(options.onAmbiguous);
 
   let streamUrl: string;
   let directMcp = false;
+  let viaApp = false;
 
   if (options.direct) {
     streamUrl = getMcpDirectUrl(config);
     directMcp = true;
     console.warn(
-      chalk.yellow(
-        tr('⚠️  --direct mode: bypassing Edge Runtime (no rate-limiting, no auth gateway)\n')
-      )
+      chalk.yellow(tr('⚠️  --direct mode: bypassing the Deposium app (no credit or plan checks)\n'))
     );
     console.log(chalk.gray(tr('MCP direct: {0}\n', streamUrl)));
   } else {
-    streamUrl = getEdgeUrl(config);
-    console.log(chalk.gray(tr('Edge Runtime: {0}\n', streamUrl)));
+    ({ url: streamUrl, viaApp } = getChatServer(config));
+    console.log(chalk.gray(tr('Chat gateway: {0}', streamUrl) + '\n'));
   }
 
   console.log(chalk.gray(tr('HITL policy: --on-ambiguous={0}\n', onAmbiguous)));
@@ -91,7 +90,7 @@ export async function startChat(options: ChatOptions = {}): Promise<void> {
   // missing — the user already saw the mode banner above so they
   // know what they're authenticating against.
   const { client } = await initializeCommand();
-  // The stream goes to another server than the one initializeCommand checked.
+  // The stream may go to another server than the one initializeCommand checked.
   await approveStoredKeyFor(streamUrl);
 
   let scope = await selectChatScope(client, {
@@ -139,6 +138,7 @@ export async function startChat(options: ChatOptions = {}): Promise<void> {
         client,
         streamUrl,
         directMcp,
+        viaApp,
         message: trimmedMessage,
         conversationHistory,
         spaceIds: scope.spaceIds,
@@ -172,10 +172,11 @@ export interface RunChatTurnArgs {
   spaceIds?: string[];
   verbose?: boolean;
   client: MCPClient;
-  /** Base URL the SSE stream + resume both target. Edge Runtime by
-   *  default; direct MCP only when `directMcp=true`. */
+  /** Base URL the SSE stream + resume both target: the Deposium app when
+   *  `viaApp=true`, direct MCP when `directMcp=true`, else an Edge gateway. */
   streamUrl: string;
   directMcp: boolean;
+  viaApp?: boolean;
   message: string;
   conversationHistory: Array<{ role: 'user' | 'assistant'; content: string }>;
   onAmbiguous: OnAmbiguousMode;
@@ -216,7 +217,9 @@ export async function runChatTurn(args: RunChatTurnArgs): Promise<string> {
   // stream are drained in order instead of silently overwritten.
   const pendingPrompts: SSEChatPrompt[] = [];
 
-  const streamOpts: ChatStreamOptions = {
+  const streamOpts: ChatStreamOptions & { directMcp: boolean; viaApp?: boolean } = {
+    directMcp: args.directMcp,
+    viaApp: args.viaApp,
     spaceIds: args.spaceIds,
     conversationHistory: args.conversationHistory,
     language: getLanguage(),
@@ -276,25 +279,21 @@ export async function runChatTurn(args: RunChatTurnArgs): Promise<string> {
 
   try {
     screen.waiting();
-    await args.client.chatStream(args.streamUrl, args.message, {
-      directMcp: args.directMcp,
-      ...streamOpts,
-    });
+    await args.client.chatStream(args.streamUrl, args.message, streamOpts);
 
     // Resume loop — server may emit multiple chat_prompts in sequence
     // (e.g. disambiguate → confirm step action → done). Branch on whether
     // the gate carries a `correlation_id`:
     //
     //   present → agent-step gate (intent-disambiguate). Resume via
-    //             POST /api/agent-resume { correlation_id, response }.
+    //             `resumeAgent` { correlation_id, response }.
     //   absent  → inline chat gate (scope, source, exhaustive-confirm,
     //             clarification, S4, S5). Resume by re-POSTing the SAME
-    //             message to /chat-stream with `chatPromptContext`, which
+    //             message to `chatStream` with `chatPromptContext`, which
     //             the backend parses to continue the paused pipeline.
     //
-    // The resume URL matches the stream URL: in non-`--direct` mode this
-    // is Edge Runtime so the gateway's auth + rate-limiting apply on
-    // resume too.
+    // The resume goes to the same server as the stream, so the app checks
+    // the key, the plan and the rate limit on resume too.
     while (pendingPrompts.length > 0) {
       const prompt = pendingPrompts.shift() as SSEChatPrompt;
 
@@ -317,7 +316,6 @@ export async function runChatTurn(args: RunChatTurnArgs): Promise<string> {
           prompt_type: prompt.type,
         };
         await args.client.chatStream(args.streamUrl, args.message, {
-          directMcp: args.directMcp,
           ...streamOpts,
           chatPromptContext: context,
           // Honor a decline of the inline exhaustive-confirm gate — see

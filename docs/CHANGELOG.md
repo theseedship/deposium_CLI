@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- `chat` and `ask` go through the Deposium app, like the other commands. They used a separate gateway, `edge.deposium.ai`.
+- Your account now applies to them as in the web chat: your plan must include the CLI, and each message uses credits.
+- `DEPOSIUM_EDGE_URL` is optional everywhere. Set it only to use your own Edge gateway. `https://edge.deposium.ai` is ignored: the app replaces it.
+- With a self-hosted app and no `DEPOSIUM_EDGE_URL`, chat goes to your app. It must include the `/api/cli/chat-stream` and `/api/cli/agent-resume` routes.
+
+### Fixed
+
+- Answering a question the assistant asks during a chat works. It failed with a 404 error.
+- Missing credits and too many simultaneous chats have their own error messages.
+
 ## 3.0.0 — Graph and corpus commands that read shared spaces
 
 ### Fixed

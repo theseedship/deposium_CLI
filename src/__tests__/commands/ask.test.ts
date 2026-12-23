@@ -9,6 +9,7 @@ const { chatStream, init, approve } = vi.hoisted(() => {
     approve: vi.fn().mockResolvedValue(undefined),
   };
 });
+const SERVER = vi.hoisted(() => ({ url: 'https://chat.example.test', viaApp: true }));
 vi.mock('../../utils/command-helpers', async (original) => ({
   ...(await original<typeof import('../../utils/command-helpers')>()),
   initializeCommand: init,
@@ -16,7 +17,7 @@ vi.mock('../../utils/command-helpers', async (original) => ({
 vi.mock('../../utils/auth', () => ({ approveStoredKeyFor: approve }));
 vi.mock('../../utils/config', async (original) => ({
   ...(await original<typeof import('../../utils/config')>()),
-  getEdgeUrl: () => 'https://edge.example.test',
+  getChatServer: () => SERVER,
 }));
 import { askCommand, askQuestion } from '../../commands/ask';
 
@@ -24,7 +25,7 @@ const SPACE = '11111111-1111-4111-8111-111111111111';
 /** Play the given events of the stream. */
 const stream = (play: (on: ChatStreamOptions) => void) =>
   chatStream.mockImplementation(async (_url, _question, on) => play(on));
-const ask = () => askQuestion({ chatStream }, 'https://edge.example.test', 'Why?', SPACE);
+const ask = () => askQuestion({ chatStream }, SERVER, 'Why?', SPACE);
 
 beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -51,9 +52,10 @@ test('JSON output is one object with the answer, its sources and the space', asy
     space_id: SPACE,
   });
   expect(init).toHaveBeenCalledWith({ machineReadable: true });
-  // The key is only sent to the chat gateway once that server is approved.
-  expect(approve).toHaveBeenCalledWith('https://edge.example.test', { machineReadable: true });
-  expect(chatStream.mock.calls[0][2]).toMatchObject({ spaceIds: [SPACE] });
+  // The key is only sent to the chat server once that server is approved.
+  expect(approve).toHaveBeenCalledWith(SERVER.url, { machineReadable: true });
+  expect(chatStream.mock.calls[0][0]).toBe(SERVER.url);
+  expect(chatStream.mock.calls[0][2]).toMatchObject({ spaceIds: [SPACE], viaApp: true });
 });
 
 test('a corrected answer replaces the streamed text', async () => {
@@ -114,6 +116,8 @@ describe('text output', () => {
     });
     expect(code).toBeUndefined();
     expect(errors).toBe('');
+    expect(chatStream.mock.calls[0][0]).toBe(SERVER.url);
+    expect(chatStream.mock.calls[0][2]).toMatchObject({ viaApp: true });
   });
 
   test.each<{ name: string; play: (on: ChatStreamOptions) => void; message: string }>([

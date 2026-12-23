@@ -75,7 +75,7 @@ import {
   getConfig,
   getSavedPreferences,
   getBaseUrl,
-  getEdgeUrl,
+  getChatServer,
   setConfig,
   getConfigPath,
   getApiKey,
@@ -297,20 +297,40 @@ describe('config.ts', () => {
     });
   });
 
-  describe('getEdgeUrl', () => {
-    test('should use the public Edge Runtime URL when nothing is configured', () => {
-      expect(getEdgeUrl({})).toBe('https://edge.deposium.ai');
+  describe('getChatServer', () => {
+    test.each([
+      ['nothing is configured', {}, 'https://app.deposium.ai'],
+      [
+        'only the app is self-hosted',
+        { deposiumUrl: 'https://own.example' },
+        'https://own.example',
+      ],
+      [
+        'the former public gateway is still configured',
+        { edgeUrl: 'https://edge.deposium.ai/' },
+        'https://app.deposium.ai',
+      ],
+    ])('chat goes through the app when %s', (_case, cfg, url) => {
+      expect(getChatServer(cfg)).toEqual({ url, viaApp: true });
     });
 
-    test('should preserve an explicit local Edge Runtime URL', () => {
-      expect(getEdgeUrl({ edgeUrl: 'http://localhost:9000' })).toBe('http://localhost:9000');
+    test('should preserve an explicit Edge gateway', () => {
+      const cfg = { deposiumUrl: 'http://localhost:3003', edgeUrl: 'http://localhost:9000' };
+      expect(getChatServer(cfg)).toEqual({ url: 'http://localhost:9000', viaApp: false });
     });
 
     test('should preserve the deprecated direct URL fallback', () => {
       const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-      expect(getEdgeUrl({ mcpDirectUrl: 'http://localhost:4001' })).toBe('http://localhost:4001');
+      expect(getChatServer({ mcpDirectUrl: 'http://localhost:4001' })).toEqual({
+        url: 'http://localhost:4001',
+        viaApp: false,
+      });
       expect(warnSpy).toHaveBeenCalled();
       warnSpy.mockRestore();
+    });
+
+    test('should refuse to send a key to the app over plain HTTP', () => {
+      expect(() => getChatServer({ deposiumUrl: 'http://own.example' })).toThrow();
     });
   });
 

@@ -591,16 +591,19 @@ export class MCPClient {
   /**
    * Stream chat responses via SSE.
    *
-   * Routes through the Edge Runtime gateway (auth + rate-limiting) by default.
-   * The Edge Runtime proxies to the MCP backend's /api/chat-stream.
+   * `streamBaseUrl` is the Deposium app with `viaApp`, the MCP server with
+   * `directMcp`, and an Edge gateway otherwise.
    */
   async chatStream(
     streamBaseUrl: string,
     message: string,
-    options: ChatStreamOptions & { directMcp?: boolean }
+    options: ChatStreamOptions & { directMcp?: boolean; viaApp?: boolean }
   ): Promise<void> {
-    // Edge Runtime: /chat-stream | Direct MCP: /api/chat-stream
-    const streamPath = options.directMcp ? '/api/chat-stream' : '/chat-stream';
+    const streamPath = options.viaApp
+      ? '/api/cli/chat-stream'
+      : options.directMcp
+        ? '/api/chat-stream'
+        : '/chat-stream';
     const url = `${streamBaseUrl.replace(/\/$/, '')}${streamPath}`;
 
     const body = JSON.stringify({
@@ -629,6 +632,7 @@ export class MCPClient {
 
   /**
    * Resume a paused agent pipeline by POSTing the user's decision to
+   * `/api/cli/agent-resume` on the Deposium app (`viaApp`), or to
    * `/api/agent-resume`. The response is a fresh SSE stream that continues
    * the pipeline (and may pause again with another `chat_prompt`).
    */
@@ -636,9 +640,10 @@ export class MCPClient {
     resumeBaseUrl: string,
     correlationId: string,
     responsePayload: AgentResumePayload,
-    options: ChatStreamOptions
+    options: ChatStreamOptions & { viaApp?: boolean }
   ): Promise<void> {
-    const url = `${resumeBaseUrl.replace(/\/$/, '')}/api/agent-resume`;
+    const resumePath = options.viaApp ? '/api/cli/agent-resume' : '/api/agent-resume';
+    const url = `${resumeBaseUrl.replace(/\/$/, '')}${resumePath}`;
     const body = JSON.stringify({
       correlation_id: correlationId,
       response: responsePayload,

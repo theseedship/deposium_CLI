@@ -175,7 +175,7 @@ export function removePlaintextBackup(filePath: string): void {
 export interface DeposiumConfig {
   language?: 'fr' | 'en' | 'auto';
   deposiumUrl?: string; // Unified URL for Deposium API (SolidStart server)
-  edgeUrl?: string; // Edge Runtime gateway URL (auth, rate-limiting, SSE proxy)
+  edgeUrl?: string; // Edge gateway for chat, instead of the app (local or self-hosted)
   mcpUrl?: string; // @deprecated - Use deposiumUrl instead. Kept for backward compatibility.
   mcpDirectUrl?: string; // @deprecated - Use edgeUrl instead. Direct MCP server bypass.
   apiKey?: string;
@@ -342,34 +342,50 @@ export function getMcpDirectUrl(
   return url;
 }
 
+/** Server that answers `chat` and `ask`. */
+export interface ChatServer {
+  url: string;
+  /** True for the Deposium app (`/api/cli/*`), false for an Edge gateway the user set. */
+  viaApp: boolean;
+}
+
 /**
- * Get the Edge Runtime gateway URL
+ * Pick the server that answers chat, without checks or output.
  *
- * The Edge Runtime provides auth, rate-limiting, and SSE proxy.
- * Used for chat streaming (replaces direct MCP connection).
- *
- * Priority: edgeUrl > mcpDirectUrl (deprecated) > default
- * Default: the public Deposium Edge Runtime endpoint. Local development can
- * set DEPOSIUM_EDGE_URL explicitly.
+ * Priority: edgeUrl > mcpDirectUrl (deprecated) > the Deposium app. The public
+ * SaaS gateway counts as not set: the app replaces it, and only the app can
+ * receive the answer to a question asked by the assistant.
+ */
+export function resolveChatServer(cfg: DeposiumConfig): ChatServer {
+  const gateway = cfg.edgeUrl ?? cfg.mcpDirectUrl;
+  if (gateway && originOf(gateway) !== DEFAULT_EDGE_URL) return { url: gateway, viaApp: false };
+  return { url: cfg.deposiumUrl ?? cfg.mcpUrl ?? DEFAULT_DEPOSIUM_URL, viaApp: true };
+}
+
+/**
+ * Get the server that answers chat, ready to receive the API key.
  *
  * @param cfg - Optional config object
  * @param options - Options for URL validation
  * @param options.insecure - If true, allow HTTP with a warning (from --insecure flag)
  */
-export function getEdgeUrl(cfg?: DeposiumConfig, options: { insecure?: boolean } = {}): string {
+export function getChatServer(
+  cfg?: DeposiumConfig,
+  options: { insecure?: boolean } = {}
+): ChatServer {
   const c = cfg ?? getConfig();
-  const url = c.edgeUrl ?? c.mcpDirectUrl ?? DEFAULT_EDGE_URL;
+  const server = resolveChatServer(c);
 
   // Warn if falling back to deprecated mcpDirectUrl
-  if (!c.edgeUrl && c.mcpDirectUrl) {
+  if (!server.viaApp && !c.edgeUrl) {
     console.warn(
       chalk.yellow('⚠️  DEPOSIUM_MCP_DIRECT_URL is deprecated. ') +
         chalk.white('Use DEPOSIUM_EDGE_URL instead.\n')
     );
   }
 
-  enforceUrlSecurity(url, { insecure: options.insecure });
-  return url;
+  enforceUrlSecurity(server.url, { insecure: options.insecure });
+  return server;
 }
 
 /**

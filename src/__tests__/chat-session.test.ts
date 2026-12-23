@@ -11,7 +11,7 @@ vi.mock('../utils/config', () => ({
   isApiKeyOriginTrusted: () => false,
   getApiKeyOrigins: () => ['https://app.example.test'],
   getConfig: () => ({}),
-  getEdgeUrl: () => 'https://edge.example.test',
+  getChatServer: () => ({ url: 'https://edge.example.test', viaApp: false }),
   getMcpDirectUrl: () => 'https://mcp.example.test',
 }));
 vi.mock('../utils/command-helpers', () => ({

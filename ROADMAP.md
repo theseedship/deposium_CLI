@@ -16,7 +16,7 @@ percentages are not a current release qualification.
 
 - MCP API integration with the authenticated public server catalogue
 - Semantic (vector), full-text (BM25), and graph search
-- Interactive chat mode with streaming via Edge Runtime + HITL `--on-ambiguous`
+- Interactive chat mode with streaming via the Deposium app + HITL `--on-ambiguous`
 - Knowledge graph operations
 - Batch document uploads
 - DSPy and LeanRAG integration
@@ -32,7 +32,7 @@ percentages are not a current release qualification.
 - Config obfuscated with AES-256-CBC (Conf encryptionKey, machine-derived key)
 - API key isolated in `~/.deposium/credentials` (encrypted, chmod 0600)
 - TLS enforced on non-localhost URLs (`--insecure` to override)
-- Chat streams routed via Edge Runtime gateway (auth + rate-limiting)
+- Chat streams go through the Deposium app (plan, credits, rate limits)
 
 ## Short-term (v1.2 candidates)
 
@@ -68,14 +68,14 @@ percentages are not a current release qualification.
 
 ## Environment Variables
 
-| Variable            | Description                           | Default                    |
-| ------------------- | ------------------------------------- | -------------------------- |
-| `DEPOSIUM_API_KEY`  | API authentication key                | -                          |
-| `DEPOSIUM_URL`      | Deposium server URL                   | `https://app.deposium.ai`  |
-| `DEPOSIUM_EDGE_URL` | Edge Runtime gateway URL (chat, auth) | `https://edge.deposium.ai` |
-| `DEPOSIUM_INSECURE` | Allow HTTP to non-localhost (`true`)  | `false`                    |
-| `DEPOSIUM_TENANT`   | Default tenant ID                     | -                          |
-| `DEPOSIUM_SPACE`    | Default space ID                      | -                          |
+| Variable            | Description                          | Default                   |
+| ------------------- | ------------------------------------ | ------------------------- |
+| `DEPOSIUM_API_KEY`  | API authentication key               | -                         |
+| `DEPOSIUM_URL`      | Deposium server URL                  | `https://app.deposium.ai` |
+| `DEPOSIUM_EDGE_URL` | Own Edge gateway for chat (optional) | -                         |
+| `DEPOSIUM_INSECURE` | Allow HTTP to non-localhost (`true`) | `false`                   |
+| `DEPOSIUM_TENANT`   | Default tenant ID                    | -                         |
+| `DEPOSIUM_SPACE`    | Default space ID                     | -                         |
 
 > `DEPOSIUM_MCP_URL` and `DEPOSIUM_MCP_DIRECT_URL` are deprecated.
 
