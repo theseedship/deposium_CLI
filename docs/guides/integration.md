@@ -2,11 +2,11 @@
 
 There are three ways in. They reach the same documents with the same API key.
 
-| You are building…                                  | Use                                  |
-| :------------------------------------------------- | :----------------------------------- |
-| An AI assistant (Claude, Cursor, your own agent)   | The **MCP server**, without the CLI  |
-| A shell script, a cron job, a CI step, a local app | The **CLI**, with `--format json`    |
-| A Node.js application                              | The **SDK** included in this package |
+| You are building…                                  | Use                                   |
+| :------------------------------------------------- | :------------------------------------ |
+| An AI assistant (Claude, Cursor, your own agent)   | The **MCP server**, or `deposium mcp` |
+| A shell script, a cron job, a CI step, a local app | The **CLI**, with `--format json`     |
+| A Node.js application                              | The **SDK** included in this package  |
 
 ## MCP server
 
@@ -18,7 +18,14 @@ claude mcp add --transport http deposium https://mcp.deposium.ai/mcp \
   --header "Authorization: Bearer YOUR_API_KEY"
 ```
 
-The CLI is not an MCP server: it calls the tools of the server for you.
+If the assistant only starts local programs, or to keep the key out of its configuration,
+let the CLI relay the messages with the key you saved:
+
+```bash
+claude mcp add deposium -- deposium mcp
+```
+
+See [the mcp command](../commands/mcp.md) for the other assistants and for read-only keys.
 
 ## CLI
 

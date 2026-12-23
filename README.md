@@ -57,6 +57,7 @@ Detailed documentation is available in the `docs/` directory:
 | **[intelligence](docs/commands/intelligence.md)**             | AI query analysis and hints                    |
 | **[leanrag](docs/commands/leanrag.md)**                       | LeanRAG (disabled on the server today)         |
 | **[logs](docs/commands/logs.md)**                             | Server logs (platform operators only)          |
+| **[mcp](docs/commands/mcp.md)**                               | Connect an AI assistant with your saved key    |
 | **[mermaid](docs/commands/mermaid.md)**                       | Diagram generation and querying                |
 | **[query-history](docs/commands/query-history.md)**           | Track and analyze query history                |
 | **[search](docs/commands/search.md)**                         | Document search (meaning, keywords)            |
