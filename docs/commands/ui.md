@@ -24,7 +24,6 @@ deposium ui dashboard [options]
 
 **Options:**
 
-- `--port <number>`: Server port (default: 8080)
 - `-f, --format <type>`: Output format (json|table|markdown) (default: table)
 - `--silent`: Suppress progress messages
 
@@ -38,7 +37,8 @@ deposium ui search-ui [options]
 
 **Options:**
 
-- `--port <number>`: Server port (default: 8081)
+- `-t, --tenant <id>`: Tenant ID.
+- `-s, --space <id>`: Space ID.
 - `-f, --format <type>`: Output format (json|table|markdown) (default: table)
 - `--silent`: Suppress progress messages
 
@@ -52,7 +52,6 @@ deposium ui health-monitor [options]
 
 **Options:**
 
-- `--port <number>`: Server port (default: 8082)
 - `--refresh <seconds>`: Refresh interval in seconds (default: 5)
 - `-f, --format <type>`: Output format (json|table|markdown) (default: table)
 - `--silent`: Suppress progress messages
@@ -67,7 +66,6 @@ deposium ui tools-explorer [options]
 
 **Options:**
 
-- `--port <number>`: Server port (default: 8083)
 - `-f, --format <type>`: Output format (json|table|markdown) (default: table)
 - `--silent`: Suppress progress messages
 
@@ -81,12 +79,12 @@ deposium ui embeddings-monitor [options]
 
 **Options:**
 
-- `--port <number>`: Server port (default: 8084)
-- `--refresh <seconds>`: Refresh interval in seconds (default: 10)
+- `-t, --tenant <id>`: Tenant ID.
+- `-s, --space <id>`: Space ID.
 - `-f, --format <type>`: Output format (json|table|markdown) (default: table)
 - `--silent`: Suppress progress messages
 
-`--port` and `--refresh` are forwarded as resource-generation parameters. They
-neither bind a local port nor start a local browser/server. JSON returns the raw
+`--refresh` is a resource-generation parameter: the CLI does not start a local
+browser or server. JSON returns the raw
 resource payload; human output describes its host requirement. A `ui://` URI is
 not a local HTML application opened by this CLI.

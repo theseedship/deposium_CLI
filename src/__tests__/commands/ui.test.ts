@@ -56,24 +56,10 @@ describe('ui command', () => {
     );
   });
 
-  it('dashboard subcommand calls ui_show_dashboard with port', async () => {
+  it('dashboard subcommand calls ui_show_dashboard', async () => {
     mockCallTool.mockResolvedValue({ content: 'http://localhost:8080', isError: false });
     await uiCommand.parseAsync(['node', 'test', 'dashboard', '--silent']);
-    expect(mockCallTool).toHaveBeenCalledWith(
-      'ui_show_dashboard',
-      { port: 8080 },
-      expect.any(Object)
-    );
-  });
-
-  it('passes custom port', async () => {
-    mockCallTool.mockResolvedValue({ content: 'ok', isError: false });
-    await uiCommand.parseAsync(['node', 'test', 'dashboard', '--port', '9000', '--silent']);
-    expect(mockCallTool).toHaveBeenCalledWith(
-      'ui_show_dashboard',
-      { port: 9000 },
-      expect.any(Object)
-    );
+    expect(mockCallTool).toHaveBeenCalledWith('ui_show_dashboard', {}, expect.any(Object));
   });
 
   it('handles isError gracefully', async () => {

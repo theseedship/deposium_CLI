@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import './utils/debug-env'; // First: `debug` reads DEBUG when it is loaded
 import { Command } from 'commander';
 import chalk from 'chalk';
 import { searchCommand } from './commands/search';
@@ -123,7 +124,7 @@ program.addCommand(mermaidCommand);
 program.addCommand(evaluateCommand);
 program.addCommand(dspyCommand);
 program.addCommand(uiCommand);
-program.addCommand(logsCommand);
+program.addCommand(logsCommand, { hidden: true });
 program.addCommand(queryHistoryCommand);
 program.addCommand(duckdbCommand, { hidden: true });
 program.addCommand(uploadBatchCommand);

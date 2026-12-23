@@ -156,7 +156,7 @@ export const corpusCommand = new Command('corpus')
             {
               tenant_id: tenantId,
               space_id: spaceId,
-              interval: parseIntOrThrow(options.interval, '--interval'),
+              evaluation_interval: parseIntOrThrow(options.interval, '--interval'),
             },
             { label: 'Evaluation snapshot', spinner: commandProgress(options) }
           );
@@ -213,10 +213,10 @@ export const corpusCommand = new Command('corpus')
   )
   .addCommand(
     new Command('freshness')
-      .description('Check corpus freshness against external sources')
+      .description('Check how fresh the corpus is')
       .option('-t, --tenant <id>', 'Tenant ID')
       .option('-s, --space <id>', 'Space ID')
-      .option('--sources <json>', 'External sources JSON')
+      .option('--no-check-sources', 'Skip the check of external sources')
       .option('-f, --format <type>', 'Output format (json|table)', 'table')
       .action(
         withErrorHandling(async (options) => {
@@ -228,17 +228,13 @@ export const corpusCommand = new Command('corpus')
           if (commandProgress(options))
             console.log(chalk.bold('\n🆕 Checking corpus freshness...\n'));
 
-          const sources = options.sources
-            ? safeParseJSON<string[]>(options.sources, '--sources')
-            : undefined;
-
           const content = await runMcpTool(
             client,
             'corpus_freshness',
             {
               tenant_id: tenantId,
               space_id: spaceId,
-              external_sources: sources,
+              check_sources: options.checkSources,
             },
             { label: 'Freshness check', spinner: commandProgress(options) }
           );

@@ -30,15 +30,15 @@ deposium query-history log <query> [options]
 
 **Options:**
 
-- `--user-id <id>`: User ID associated with the query.
-- `--engine <engine>`: Engine used (`sql`, `pgq`, `cypher`).
+- `-t, --tenant <id>`: Tenant ID (default: the tenant of your API key).
+- `--tool <name>`: Tool that ran the query (default: `manual`).
 - `--results <number>`: Number of results returned.
-- `--latency <ms>`: Query latency in milliseconds.
+- `--latency <ms>`: Query latency in milliseconds (default: 0).
 - `-f, --format <type>`: Output format (json|table|markdown).
 
 ### `export`
 
-Request a server history export (JSON or CSV). The CLI does not itself write a local file.
+Export the history to a Parquet file on the server and show its location. The CLI does not write a local file.
 
 ```bash
 deposium query-history export [options]
@@ -46,10 +46,10 @@ deposium query-history export [options]
 
 **Options:**
 
-- `--user-id <id>`: Filter by user ID.
-- `--format <type>`: Export format (`json` or `csv`) (default: `json`).
-- `--output <path>`: Legacy server-side output parameter; this does not create a file on the client. Redirect JSON stdout to save a local response.
-- `--time-range <range>`: Time range (`1h`, `24h`, `7d`, `30d`) (default: `24h`).
+- `-t, --tenant <id>`: Tenant ID (default: the tenant of your API key).
+- `--include-results`: Include the query results.
+- `--time-range <range>`: Hours or days, e.g. `24h` or `7d` (default: `24h`).
+- `-f, --format <type>`: Output format.
 
 ### `retrieve`
 
@@ -61,10 +61,10 @@ deposium query-history retrieve [options]
 
 **Options:**
 
-- `--user-id <id>`: Filter by user ID.
+- `-t, --tenant <id>`: Tenant ID (default: the tenant of your API key).
 - `--limit <number>`: Number of queries to retrieve (default: 50).
-- `--offset <number>`: Pagination offset (default: 0).
-- `--engine <engine>`: Filter by engine.
+- `--time-range <range>`: Only recent queries, e.g. `24h` or `7d`.
+- `--query-type <type>`: Filter by query type.
 - `-f, --format <type>`: Output format.
 
 ### `stats`
@@ -77,9 +77,9 @@ deposium query-history stats [options]
 
 **Options:**
 
-- `--user-id <id>`: Filter by user ID.
-- `--time-range <range>`: Time range.
-- `--group-by <field>`: Group by field (`engine`, `user`, `hour`, `day`).
+- `-t, --tenant <id>`: Tenant ID (default: the tenant of your API key).
+- `--period <period>`: `hour`, `day` (default), `week` or `month`.
+- `--group-by <fields>`: Comma-separated: `user`, `tool`, `type`, `status`.
 - `-f, --format <type>`: Output format.
 
 ### `cleanup`

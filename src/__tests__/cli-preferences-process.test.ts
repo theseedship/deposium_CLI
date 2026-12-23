@@ -1,4 +1,5 @@
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import http from 'node:http';
 import { mkdtempSync, readFileSync, existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -125,4 +126,34 @@ test.each([
 test('commands that finish keep exit code 0', () => {
   expect(cli(['settings', 'show', '--json']).status).toBe(0);
   expect(cli(['--version']).status).toBe(0);
+});
+test('DEBUG=* never prints the API key', async () => {
+  const seen: string[] = [];
+  const server = http.createServer((req, res) => {
+    seen.push(String(req.headers['x-api-key']));
+    res.setHeader('content-type', 'application/json').end('{"data":[]}');
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address() as { port: number };
+  const key = 'dep_live_debug_fixture_only';
+  const child = spawn(
+    process.execPath,
+    [compiledModule('cli.js'), '--no-update', 'api-keys', 'list'],
+    {
+      env: {
+        ...process.env,
+        HOME: home,
+        DEBUG: '*',
+        DEPOSIUM_URL: `http://127.0.0.1:${port}`,
+        DEPOSIUM_API_KEY: key,
+      },
+    }
+  );
+  let output = '';
+  child.stdout.on('data', (chunk) => (output += chunk));
+  child.stderr.on('data', (chunk) => (output += chunk));
+  await new Promise((resolve) => child.on('close', resolve));
+  server.close();
+  expect(seen).toContain(key);
+  expect(output).not.toContain(key);
 });

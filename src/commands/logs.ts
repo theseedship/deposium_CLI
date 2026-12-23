@@ -10,7 +10,7 @@ import {
 import { parseIntOrThrow } from '../utils/parsers';
 
 export const logsCommand = new Command('logs').description(
-  'View, search, and analyze MCP server logs'
+  'MCP server logs (platform operators only, unavailable to public CLI callers)'
 );
 
 // view.logs - View recent logs (snapshot — there is no streaming yet)

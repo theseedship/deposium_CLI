@@ -8,7 +8,7 @@ import {
   resolveTenantSpace,
   runMcpTool,
 } from '../utils/command-helpers';
-import { parseIntOrThrow } from '../utils/parsers';
+import { parseIntOrThrow, parseOptionalInt } from '../utils/parsers';
 
 export const leanragCommand = new Command('leanrag').description(
   'Optimized LeanRAG retrieval and analysis'
@@ -21,8 +21,7 @@ leanragCommand
   .argument('<query>', 'Search query text')
   .option('-t, --tenant <id>', 'Tenant ID')
   .option('-s, --space <id>', 'Space ID')
-  .option('-k, --top-k <number>', 'Number of results', '10')
-  .option('--rerank', 'Enable reranking')
+  .option('-k, --top-k <number>', 'Maximum number of anchor entities', '10')
   .option('-f, --format <type>', 'Output format (json|table|markdown)', 'table')
   .option('--silent', 'Suppress progress messages')
   .action(
@@ -40,9 +39,8 @@ leanragCommand
         {
           tenant_id: tenantId,
           space_id: spaceId,
-          query_text: query,
-          top_k: parseIntOrThrow(options.topK, '--top-k'),
-          rerank: options.rerank ?? false,
+          query,
+          max_anchors: parseIntOrThrow(options.topK, '--top-k'),
         },
         { label: 'Retrieval', spinner: commandProgress(options) }
       );
@@ -51,39 +49,33 @@ leanragCommand
     })
   );
 
-// leanrag.aggregate - Result aggregation
+// leanrag.aggregate - Build semantic clusters
 leanragCommand
   .command('aggregate')
-  .description('Aggregate and rank LeanRAG results')
-  .argument('<results>', 'Results JSON')
-  .option('--strategy <type>', 'Aggregation strategy (reciprocal_rank|weighted)', 'reciprocal_rank')
+  .description('Group the entities of a space into semantic clusters')
+  .option('-t, --tenant <id>', 'Tenant ID')
+  .option('-s, --space <id>', 'Space ID')
+  .option('--min-cluster-size <number>', 'Minimum entities per cluster')
+  .option('--force-rebuild', 'Rebuild existing clusters')
   .option('-f, --format <type>', 'Output format (json|table|markdown)', 'table')
   .option('--silent', 'Suppress progress messages')
   .action(
-    withErrorHandling(async (results: string, options) => {
-      const { client } = await initializeCommand({
+    withErrorHandling(async (options) => {
+      const { config, client } = await initializeCommand({
         machineReadable: options.format?.toLowerCase() === 'json',
       });
+      const { tenantId, spaceId } = resolveTenantSpace(options, config);
 
-      if (commandProgress(options)) console.log(chalk.bold('\n📊 Aggregating results...\n'));
-
-      // Parse results input
-      let resultsData;
-      if (results === '-') {
-        console.error(
-          chalk.red('❌ Reading from stdin is not yet supported. Please provide JSON directly.')
-        );
-        process.exit(1);
-      } else {
-        resultsData = parseAPIResponse(results);
-      }
+      if (commandProgress(options)) console.log(chalk.bold('\n📊 Building clusters...\n'));
 
       const content = await runMcpTool(
         client,
         'leanrag_aggregate',
         {
-          results: resultsData,
-          strategy: options.strategy,
+          tenant_id: tenantId,
+          space_id: spaceId,
+          min_cluster_size: parseOptionalInt(options.minClusterSize, '--min-cluster-size'),
+          force_rebuild: options.forceRebuild ?? false,
         },
         { label: 'Aggregation', spinner: commandProgress(options) }
       );
@@ -95,14 +87,13 @@ leanragCommand
 // leanrag.analyze - LeanRAG analysis
 leanragCommand
   .command('analyze')
-  .description('Analyze query using LeanRAG method')
-  .argument('<query>', 'Query to analyze')
+  .description('Analyze the LeanRAG index of a space')
   .option('-t, --tenant <id>', 'Tenant ID')
   .option('-s, --space <id>', 'Space ID')
   .option('-f, --format <type>', 'Output format (json|table|markdown)', 'table')
   .option('--silent', 'Suppress progress messages')
   .action(
-    withErrorHandling(async (query: string, options) => {
+    withErrorHandling(async (options) => {
       const { config, client } = await initializeCommand({
         machineReadable: options.format?.toLowerCase() === 'json',
       });
@@ -116,7 +107,6 @@ leanragCommand
         {
           tenant_id: tenantId,
           space_id: spaceId,
-          query_text: query,
         },
         { label: 'Analysis', spinner: commandProgress(options) }
       );

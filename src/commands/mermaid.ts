@@ -51,7 +51,7 @@ mermaidCommand
 mermaidCommand
   .command('generate')
   .description('Generate Mermaid diagram from data')
-  .argument('<type>', 'Diagram type (flowchart|sequence|class|er|gantt|pie)')
+  .argument('<type>', 'Diagram type (graph|flowchart|sequence|gantt|state|er|journey)')
   .requiredOption('--data <json>', 'Data JSON for diagram generation')
   .option('--title <text>', 'Diagram title')
   .option('-f, --format <type>', 'Output format (json|table|markdown)', 'markdown')
@@ -72,7 +72,7 @@ mermaidCommand
         {
           diagram_type: type,
           data,
-          title: options.title,
+          ...(options.title ? { options: { title: options.title } } : {}),
         },
         { label: 'Generation', spinner: commandProgress(options) }
       );
@@ -107,9 +107,9 @@ mermaidCommand
         {
           tenant_id: tenantId,
           space_id: spaceId,
-          query_text: query,
+          pattern: query,
           diagram_type: options.diagramType,
-          top_k: parseIntOrThrow(options.topK, '--top-k'),
+          limit: parseIntOrThrow(options.topK, '--top-k'),
         },
         { label: 'Query', spinner: commandProgress(options) }
       );

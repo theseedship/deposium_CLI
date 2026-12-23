@@ -16,8 +16,8 @@
 import { Command } from 'commander';
 import chalk from 'chalk';
 import ora from 'ora';
-import { glob } from 'glob';
-import { stat } from 'fs/promises';
+import { glob, hasMagic } from 'glob';
+import { realpath, stat } from 'fs/promises';
 import * as path from 'path';
 import * as mimeTypes from 'mime-types';
 import { divider, createInfoBox } from '../utils/formatter';
@@ -87,13 +87,36 @@ const MAX_INLINE_SIZE = 10 * 1024 * 1024; // 10MB
 const MAX_BATCH_SIZE = 100 * 1024 * 1024; // 100MB
 const MAX_FILES = 10;
 
+/**
+ * A pattern only covers the folder it names: a link found there must not pull
+ * in a file from elsewhere (an unpacked archive can hold one to `~/.ssh`).
+ * A file named without wildcard is an explicit choice and is kept.
+ */
+async function withoutOutsideLinks(pattern: string, files: string[]): Promise<string[]> {
+  const parts = pattern.split('/');
+  const firstMagic = parts.findIndex((part) => hasMagic(part, { magicalBraces: true }));
+  if (firstMagic < 0) return files;
+  const base = await realpath(path.resolve(parts.slice(0, firstMagic).join('/') + '/'));
+  const kept: string[] = [];
+  for (const file of files) {
+    const relative = path.relative(base, await realpath(file).catch(() => file));
+    if (relative.startsWith('..') || path.isAbsolute(relative))
+      console.log(chalk.yellow(`⚠️  Skipping ${file}: it links to a file outside ${base}`));
+    else kept.push(file);
+  }
+  return kept;
+}
+
 /** Resolve glob pattern to validated file infos */
 async function resolveFiles(pattern: string): Promise<FileInfo[]> {
   const spinner = ora('Finding files...').start();
 
   let files: string[];
   try {
-    files = await glob(pattern, { absolute: true, nodir: true });
+    files = await withoutOutsideLinks(
+      pattern,
+      await glob(pattern, { absolute: true, nodir: true })
+    );
   } catch (error: unknown) {
     spinner.fail('Failed to process pattern');
     console.log(chalk.red(`Error: ${getErrorMessage(error)}`));

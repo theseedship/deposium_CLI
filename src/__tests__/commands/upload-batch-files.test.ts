@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -56,3 +56,34 @@ it('recursively matches real PDF files, including paths with spaces, and exclude
   expect(files.every((file) => file.mimeType === 'application/pdf')).toBe(true);
   expect(upload.mock.calls[0]?.[1]).toMatchObject({ spaceId: 'fixture-space' });
 });
+
+it.skipIf(process.platform === 'win32')(
+  'a pattern never uploads a file linked from outside its folder',
+  async () => {
+    fixture = await mkdtemp(path.join(os.tmpdir(), 'deposium-link-contract-'));
+    const folder = path.join(fixture, 'archive');
+    const outside = path.join(fixture, 'private');
+    await mkdir(folder);
+    await mkdir(outside);
+    await writeFile(path.join(outside, 'secret.txt'), 'private');
+    await writeFile(path.join(folder, 'own.txt'), 'own');
+    await symlink(path.join(outside, 'secret.txt'), path.join(folder, 'linked.txt'));
+    await symlink(outside, path.join(folder, 'dir'));
+    await symlink(path.join(folder, 'own.txt'), path.join(folder, 'inside.txt'));
+    upload.mockReset().mockRejectedValue(new Error('stop after the transport call'));
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    const sent = async (pattern: string) => {
+      upload.mockClear();
+      const args = ['node', 'test', pattern, '--space-id', 's'];
+      await uploadBatchCommand.parseAsync(args).catch(() => {});
+      const files = (upload.mock.calls[0]?.[0] ?? []) as Array<{ name: string }>;
+      return files.map((file) => file.name).sort();
+    };
+    vi.spyOn(process, 'exit').mockImplementation(() => {
+      throw new Error('exit');
+    });
+    expect(await sent(`${folder}/{*,*/*}.txt`)).toEqual(['inside.txt', 'own.txt']);
+    // Named explicitly: the user's own choice.
+    expect(await sent(`${folder}/linked.txt`)).toEqual(['linked.txt']);
+  }
+);

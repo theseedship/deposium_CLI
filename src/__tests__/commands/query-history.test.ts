@@ -50,12 +50,12 @@ describe('query-history command', () => {
     );
   });
 
-  it('stats subcommand calls query_stats with default time-range', async () => {
+  it('stats subcommand calls query_stats with the default period', async () => {
     mockCallTool.mockResolvedValue({ content: { total: 0 }, isError: false });
     await queryHistoryCommand.parseAsync(['node', 'test', 'stats', '--silent']);
     expect(mockCallTool).toHaveBeenCalledWith(
       'query_stats',
-      expect.objectContaining({ time_range: '24h' }),
+      expect.objectContaining({ period: 'day' }),
       expect.any(Object)
     );
   });

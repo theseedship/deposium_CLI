@@ -91,6 +91,8 @@ export async function validateApiKeyWithServer(baseUrl: string, apiKey: string):
         'Content-Type': 'application/json',
         'X-API-Key': apiKey,
       },
+      // Every command waits for this check: a silent server must not hang it.
+      signal: AbortSignal.timeout(15_000),
     });
 
     // Handle different response codes
@@ -135,6 +137,7 @@ export function isNetworkDownError(error: unknown): boolean {
     // and threw a friendly message — recognize it on the way out.
     return true;
   }
+  if (error instanceof Error && error.name === 'TimeoutError') return true;
   return NETWORK_DOWN_CODES.some(
     (code) => hasErrorCauseWithCode(error, code) || isErrorWithCode(error, code)
   );

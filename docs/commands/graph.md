@@ -33,17 +33,17 @@ deposium graph search <pattern> [options]
 
 ### `analyze`
 
-Cluster and centrality analysis of the graph structure.
+Centrality, community or importance of one node.
 
 ```bash
-deposium graph analyze [options]
+deposium graph analyze <node-id> [options]
 ```
 
 **Options:**
 
 - `-t, --tenant <id>`: Tenant ID.
 - `-s, --space <id>`: Space ID.
-- `--algorithm <type>`: Analysis algorithm (`pagerank`, `betweenness`, `clustering`).
+- `--type <type>`: `centrality` (default), `community` or `importance`.
 - `-f, --format <type>`: Output format (`json` or `table`).
 
 ### `path`

@@ -54,7 +54,7 @@ describe('leanrag command', () => {
     expect(mockCallTool).toHaveBeenCalledWith(
       'leanrag_retrieve',
       expect.objectContaining({
-        query_text: 'machine learning',
+        query: 'machine learning',
         tenant_id: 't1',
         space_id: 's1',
       }),

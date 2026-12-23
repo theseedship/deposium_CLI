@@ -90,7 +90,7 @@ deposium corpus monitor [options]
 
 ### `freshness`
 
-Check corpus freshness against external sources.
+Check how fresh the corpus is.
 
 ```bash
 deposium corpus freshness [options]
@@ -100,7 +100,7 @@ deposium corpus freshness [options]
 
 - `-t, --tenant <id>`: Tenant ID.
 - `-s, --space <id>`: Space ID.
-- `--sources <json>`: External sources as JSON.
+- `--no-check-sources`: Skip the check of external sources.
 - `-f, --format <type>`: Output format.
 
 ### `drift`
