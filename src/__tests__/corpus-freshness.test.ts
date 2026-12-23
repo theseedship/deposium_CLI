@@ -25,6 +25,15 @@ test('ages come from the dates the files were added', async () => {
   });
 });
 
+test('the median of an even number of files is halfway between the two middle ones', async () => {
+  const listDocuments = vi
+    .fn()
+    .mockResolvedValue(page([file('2026-12-23T12:00:00Z'), file('2026-09-14T12:00:00Z')], 2));
+  expect(await corpusFreshness({ listDocuments }, 'space', NOW)).toMatchObject({
+    median_age_days: 50,
+  });
+});
+
 test('every page is read', async () => {
   const listDocuments = vi
     .fn()

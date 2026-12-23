@@ -89,7 +89,10 @@ export async function corpusFreshness(
   added.sort((a, b) => a - b);
   const day = (time?: number) =>
     time === undefined ? null : new Date(time).toISOString().slice(0, 10);
-  const median = added[Math.floor((added.length - 1) / 2)];
+  // An even count has two middle dates: the median is halfway between them.
+  const middle = (added.length - 1) / 2;
+  const median =
+    added.length === 0 ? undefined : (added[Math.floor(middle)] + added[Math.ceil(middle)]) / 2;
   return {
     files,
     oldest_added: day(added[0]),
