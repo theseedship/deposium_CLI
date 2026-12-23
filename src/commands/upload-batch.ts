@@ -16,7 +16,7 @@
 import { Command } from 'commander';
 import chalk from 'chalk';
 import ora from 'ora';
-import { glob, hasMagic } from 'glob';
+import { Glob } from 'glob';
 import { realpath, stat } from 'fs/promises';
 import * as path from 'path';
 import * as mimeTypes from 'mime-types';
@@ -91,20 +91,34 @@ const MAX_FILES = 10;
  * A pattern only covers the folder it names: a link found there must not pull
  * in a file from elsewhere (an unpacked archive can hold one to `~/.ssh`).
  * A file named without wildcard is an explicit choice and is kept.
+ *
+ * The folders come from glob's own parsing, so that braces and escaped
+ * characters mean the same thing here and in the search.
  */
-async function withoutOutsideLinks(pattern: string, files: string[]): Promise<string[]> {
-  const parts = pattern.split('/');
-  const firstMagic = parts.findIndex((part) => hasMagic(part, { magicalBraces: true }));
-  if (firstMagic < 0) return files;
-  // `*.txt` starts from the current folder, `/*.txt` from the root.
-  const prefix = firstMagic === 0 ? '.' : `${parts.slice(0, firstMagic).join('/')}/`;
-  const base = await realpath(path.resolve(prefix));
+async function withoutOutsideLinks(
+  globber: Glob<{ absolute: true; nodir: true }>,
+  files: string[]
+): Promise<string[]> {
+  const named = globber.patterns.map((pattern) => {
+    const literal: string[] = [];
+    for (let part: typeof pattern | null = pattern; part?.isString(); part = part.rest())
+      literal.push(String(part.pattern()));
+    return realpath(path.resolve(...literal)).catch(() => undefined);
+  });
+  const bases = (await Promise.all(named)).filter((base) => base !== undefined);
+
   const kept: string[] = [];
   for (const file of files) {
-    const relative = path.relative(base, await realpath(file).catch(() => file));
-    if (relative.split(path.sep)[0] === '..' || path.isAbsolute(relative))
-      console.log(chalk.yellow(`⚠️  Skipping ${file}: it links to a file outside ${base}`));
-    else kept.push(file);
+    const target = await realpath(file).catch(() => file);
+    const inside = bases.some((base) => {
+      const relative = path.relative(base, target);
+      return relative.split(path.sep)[0] !== '..' && !path.isAbsolute(relative);
+    });
+    if (inside) kept.push(file);
+    else
+      console.log(
+        chalk.yellow(`⚠️  Skipping ${file}: it links to a file outside the folder you named`)
+      );
   }
   return kept;
 }
@@ -115,10 +129,8 @@ async function resolveFiles(pattern: string): Promise<FileInfo[]> {
 
   let files: string[];
   try {
-    files = await withoutOutsideLinks(
-      pattern,
-      await glob(pattern, { absolute: true, nodir: true })
-    );
+    const globber = new Glob(pattern, { absolute: true, nodir: true });
+    files = await withoutOutsideLinks(globber, await globber.walk());
   } catch (error: unknown) {
     spinner.fail('Failed to process pattern');
     console.log(chalk.red(`Error: ${getErrorMessage(error)}`));

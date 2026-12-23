@@ -90,6 +90,16 @@ it.skipIf(process.platform === 'win32')(
     await mkdir(path.join(folder, '..reports'));
     await writeFile(path.join(folder, '..reports', 'r.txt'), 'report');
     expect(await sent(`${folder}/{..reports,none}/*.txt`)).toEqual(['r.txt']);
+    // Braces and escapes are read as glob reads them.
+    const special = path.join(folder, 'data[1]');
+    await mkdir(special);
+    await writeFile(path.join(special, 's.txt'), 'special');
+    await symlink(path.join(outside, 'secret.txt'), path.join(special, 'linked.txt'));
+    expect(await sent(`${folder}/data\\[1\\]/*.txt`)).toEqual(['s.txt']);
+    expect(await sent(`{${folder}/..reports,${folder}/data\\[1\\]}/*.txt`)).toEqual([
+      'r.txt',
+      's.txt',
+    ]);
     // Named explicitly: the user's own choice.
     expect(await sent(`${folder}/linked.txt`)).toEqual(['linked.txt']);
   }

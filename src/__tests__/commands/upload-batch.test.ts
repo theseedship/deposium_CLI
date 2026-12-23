@@ -12,10 +12,6 @@ vi.mock('../../utils/config', () => ({
   getConfig: vi.fn().mockReturnValue({}),
 }));
 
-vi.mock('glob', () => ({
-  glob: vi.fn().mockResolvedValue([]),
-}));
-
 import { uploadBatchCommand } from '../../commands/upload-batch';
 
 describe('upload-batch command', () => {
@@ -58,8 +54,12 @@ describe('upload-batch command', () => {
   });
 
   it('exits with code 1 when no files match the glob pattern', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     await uploadBatchCommand.parseAsync(['node', 'test', './nope/*.pdf']);
-    // Empty glob match → command logs error and exits 1
+    // Empty glob match, not a pattern error: the folder is simply missing.
+    const output = log.mock.calls.flat().join('\n');
+    expect(output).toContain('Make sure the path is correct');
+    expect(output).not.toContain('Error:');
     expect(exitSpy).toHaveBeenCalledWith(1);
   });
 });
