@@ -1,0 +1,185 @@
+/**
+ * Which local files an upload covers, and what the CLI needs to know about
+ * each one before sending it: a fingerprint and, for a PDF, its page count.
+ *
+ * @module utils/upload-files
+ */
+import { createHash } from 'node:crypto';
+import { readFile, realpath, stat } from 'node:fs/promises';
+import * as path from 'node:path';
+import { Glob } from 'glob';
+import * as mimeTypes from 'mime-types';
+import { tr } from './i18n';
+
+/** Largest file the upload route accepts. */
+export const MAX_FILE_BYTES = 10 * 1024 * 1024;
+
+/** Formats the Deposium app accepts. Only used to sort the content of a folder. */
+const KNOWN_FORMATS = new Set(
+  ['pdf', 'txt', 'md', 'markdown', 'docx', 'pptx', 'odp', 'xlsx', 'ods'].map((ext) => `.${ext}`)
+);
+
+export interface LocalFile {
+  path: string;
+  name: string;
+  size: number;
+  mimeType: string;
+}
+
+export interface PreparedFile extends LocalFile {
+  /** Same content and same name: the same document. */
+  key: string;
+  pages?: number;
+}
+
+export type SkipReason = 'format' | 'empty' | 'too_large' | 'outside_link' | 'duplicate';
+
+export interface SkippedFile {
+  path: string;
+  reason: SkipReason;
+}
+
+async function isInside(file: string, bases: string[]): Promise<boolean> {
+  const target = await realpath(file).catch(() => file);
+  return bases.some((base) => {
+    const relative = path.relative(base, target);
+    return relative.split(path.sep)[0] !== '..' && !path.isAbsolute(relative);
+  });
+}
+
+/**
+ * The folders a pattern names. They come from glob's own parsing, so that
+ * braces and escaped characters mean the same thing here and in the search.
+ */
+async function namedFolders(globber: Glob<{ absolute: true; nodir: true }>): Promise<string[]> {
+  const named = globber.patterns.map((pattern) => {
+    const literal: string[] = [];
+    for (let part: typeof pattern | null = pattern; part?.isString(); part = part.rest())
+      literal.push(String(part.pattern()));
+    return realpath(path.resolve(...literal)).catch(() => undefined);
+  });
+  return (await Promise.all(named)).filter((base) => base !== undefined);
+}
+
+/**
+ * One argument: a file, a folder (all its files, subfolders included) or a
+ * pattern. A folder and a pattern only cover the place they name: a link found
+ * there must not pull in a file from elsewhere (an unpacked archive can hold
+ * one to `~/.ssh`). A file named directly is an explicit choice and is kept.
+ */
+async function expand(input: string): Promise<{ files: string[]; skipped: SkippedFile[] }> {
+  const found = await stat(input).catch(() => undefined);
+  if (found?.isFile()) return { files: [path.resolve(input)], skipped: [] };
+
+  const folder = found?.isDirectory();
+  const globber = folder
+    ? new Glob('**/*', { cwd: input, absolute: true, nodir: true })
+    : new Glob(input, { absolute: true, nodir: true });
+  const bases = folder ? [await realpath(input)] : await namedFolders(globber);
+
+  const files: string[] = [];
+  const skipped: SkippedFile[] = [];
+  for (const file of await globber.walk()) {
+    if (!(await isInside(file, bases))) skipped.push({ path: file, reason: 'outside_link' });
+    else if (folder && !KNOWN_FORMATS.has(path.extname(file).toLowerCase()))
+      skipped.push({ path: file, reason: 'format' });
+    else files.push(file);
+  }
+  return { files, skipped };
+}
+
+/** Every file the arguments cover, once each, in a stable order. */
+export async function collectFiles(
+  inputs: string[]
+): Promise<{ files: LocalFile[]; skipped: SkippedFile[] }> {
+  const paths = new Set<string>();
+  const skipped: SkippedFile[] = [];
+  const missing: string[] = [];
+  for (const input of inputs) {
+    const found = await expand(input);
+    if (!found.files.length && !found.skipped.length) missing.push(input);
+    for (const file of found.files) paths.add(file);
+    skipped.push(...found.skipped);
+  }
+  // Before anything is sent: a mistyped path must not pass for a full upload.
+  if (missing.length) throw new Error(tr('No file found. Check the path: {0}', missing.join(' ')));
+
+  const files: LocalFile[] = [];
+  for (const file of [...paths].sort()) {
+    const { size } = await stat(file);
+    if (size === 0) skipped.push({ path: file, reason: 'empty' });
+    else if (size > MAX_FILE_BYTES) skipped.push({ path: file, reason: 'too_large' });
+    else
+      files.push({
+        path: file,
+        name: path.basename(file),
+        size,
+        mimeType: mimeTypes.lookup(file) || 'application/octet-stream',
+      });
+  }
+  return { files, skipped };
+}
+
+/** Run `work` on every item, a few at a time, and keep the order. */
+async function mapSome<T, R>(items: T[], work: (item: T) => Promise<R>): Promise<R[]> {
+  const results: R[] = [];
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    while (next < items.length) {
+      const index = next++;
+      results[index] = await work(items[index]);
+    }
+  };
+  await Promise.all(Array.from({ length: 4 }, worker));
+  return results;
+}
+
+/** What identifies a file for the journal: its content and its name. */
+export async function fileKey({ path: file, name }: LocalFile): Promise<string> {
+  return createHash('sha256')
+    .update(await readFile(file))
+    .update(`\0${name}`)
+    .digest('hex');
+}
+
+/** Fingerprint each file. A second copy with the same name and content is left out. */
+export async function fingerprint(
+  files: LocalFile[]
+): Promise<{ files: PreparedFile[]; skipped: SkippedFile[] }> {
+  const prepared = await mapSome(files, async (file) => ({
+    ...file,
+    key: await fileKey(file),
+  }));
+  const seen = new Set<string>();
+  const kept: PreparedFile[] = [];
+  const skipped: SkippedFile[] = [];
+  for (const file of prepared) {
+    if (seen.has(file.key)) skipped.push({ path: file.path, reason: 'duplicate' });
+    else kept.push(file);
+    seen.add(file.key);
+  }
+  return { files: kept, skipped };
+}
+
+async function pdfPages(file: string): Promise<number | undefined> {
+  const { getDocumentProxy } = await import('unpdf');
+  try {
+    // verbosity 0: PDF.js prints its warnings on stdout, where JSON goes.
+    const pdf = await getDocumentProxy(new Uint8Array(await readFile(file)), { verbosity: 0 });
+    const pages = pdf.numPages;
+    await pdf.loadingTask.destroy();
+    return pages;
+  } catch {
+    // Protected or damaged: the server estimates from the size, as for the app.
+    return undefined;
+  }
+}
+
+/** Count the pages of the PDF files, as the app does before an upload. */
+export async function countPages(files: PreparedFile[]): Promise<PreparedFile[]> {
+  return mapSome(files, async (file) =>
+    path.extname(file.name).toLowerCase() === '.pdf'
+      ? { ...file, pages: await pdfPages(file.path) }
+      : file
+  );
+}

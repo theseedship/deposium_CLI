@@ -39,7 +39,7 @@ that every operation is enabled for a public user key.
 - **[duckdb](duckdb.md)**: Legacy server-internal database operations; unavailable with user keys.
 - **[files](files.md)**: Manage documents — list, show, check, rm.
 - **[space](space.md)**: Manage workspaces — list, show, create.
-- **[upload-batch](upload-batch.md)**: Batch file upload utility.
+- **[upload-batch](upload-batch.md)**: Former name of `files upload`.
 - **[query-history](query-history.md)**: Track and analyze user query history.
 
 ## Validation

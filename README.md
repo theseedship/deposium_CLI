@@ -65,7 +65,7 @@ Detailed documentation is available in the `docs/` directory:
 | **[temporal-assertion](docs/commands/temporal-assertion.md)** | Oracle: temporal-assertion fixtures            |
 | **[tools](docs/commands/tools.md)**                           | List available MCP tools                       |
 | **[ui](docs/commands/ui.md)**                                 | Fetch resources for a compatible MCP UI host   |
-| **[upload-batch](docs/commands/upload-batch.md)**             | Batch file upload utility                      |
+| **[upload-batch](docs/commands/upload-batch.md)**             | Former name of `files upload`                  |
 | **[validate](docs/commands/validate.md)**                     | Validate dossier (N1+N2+HITL)                  |
 
 ## 📦 Get started

@@ -3,8 +3,7 @@
 # Files Command
 
 The `files` command manages individual documents and files inside Deposium —
-listing, inspecting, validating, and deleting. For uploading multiple files
-at once, see [`upload-batch`](upload-batch.md).
+uploading, listing, inspecting, validating, and deleting.
 
 ## Usage
 
@@ -13,6 +12,46 @@ deposium files [subcommand] [options]
 ```
 
 ## Subcommands
+
+### `upload <paths...>` (alias: `add`)
+
+Send files, whole folders or patterns.
+
+```bash
+deposium files upload report.pdf --space Contracts
+deposium files upload ./archive --space Contracts --dry-run    # files and price, nothing sent
+deposium files upload ./archive --space Contracts --max-cost 20
+```
+
+**To continue after a cut, run the same command again.** Files already sent are
+not sent twice. During the upload, the CLI waits and tries again by itself for
+several minutes. After a cut, it first checks which files the server kept, until
+two minutes pass without a new one.
+
+- It sends 10 files at a time, one batch after the other, up to 10 MB per file.
+- A folder gives its PDF, TXT, MD, DOCX, PPTX, ODP, XLSX and ODS files, subfolders
+  included. The subfolders are not recreated in Deposium.
+- Files are charged by page, by the server. The upload stops when your credits
+  run out: add some, then run the command again.
+- The list of files sent is kept in `~/.deposium/uploads/`, one per destination.
+  An edited file, or one you deleted from Deposium, is sent again.
+
+**Options:**
+
+- `-s, --space <id>` — Space ID or name. Without it: your default space, if you saved one
+- `--personal` — Send to your personal files, not to the default space
+- `--folder-id <id>` — Target folder ID within the space
+- `--max-cost <euros>` — Stop before spending more than this
+- `--dry-run` — Show the files and the price without sending
+- `--resend` — Send again files already sent from this computer
+- `-y, --yes` — Skip the confirmation, asked for more than 10 files. A script needs `--yes` or `--max-cost`
+- `-f, --format <type>` — `text` (default) or `json`
+
+The exit code is 1 when a file was refused or not sent. With `--format json`, the
+result has `sent`, `already_sent`, `failed`, `not_sent`, `skipped`, `stopped`,
+`pages` and `cost_cents`.
+
+A document can be searched once `files list` shows it as `completed`.
 
 ### `list` (alias: `ls`)
 
@@ -78,27 +117,22 @@ deposium files validate 2459 --format table
 Uses the same REST endpoint as `show`, so it works with any valid CLI API
 key — no MCP layer involved.
 
-### `rm <id>` (alias: `delete`)
+### `rm <ids...>` (alias: `delete`)
 
-Delete a document. Asks for confirmation by default.
+Delete documents. Asks for confirmation by default.
 
 ```bash
-deposium files rm 2459               # interactive (shows preview + prompt)
-deposium files rm 2459 --yes         # skip prompt (e.g. in scripts)
-deposium files delete 2459 --yes
+deposium files rm 2459                    # interactive (shows preview + prompt)
+deposium files rm 2459 2460 2461 --yes    # skip prompt (e.g. in scripts)
 ```
 
 **Options:**
 
-- `-y, --yes` — Skip confirmation prompt (dangerous in scripts — double-check the ID)
-- `--silent` — Suppress success message
+- `-y, --yes` — Skip confirmation prompt. The deletion cannot be undone: check the IDs
+- `--silent` — Suppress success messages
 
-**Behavior:**
-
-- Without `--yes`: fetches the document, prints a preview (id, name, size, type),
-  then asks `Delete document #N? This cannot be undone.` (default `n`).
-- With `--yes`: no fetch, no prompt, immediate `DELETE /api/v1/documents/:id`.
-- Exits with code 1 on permission errors or HTTP 4xx/5xx after retries.
+If one deletion fails, the others are still done. The command then names the
+documents that remain and exits with code 1.
 
 ## What's not yet supported
 
@@ -109,8 +143,6 @@ deposium files delete 2459 --yes
 - `files move <id> --space <new-id>` — server doesn't expose a move
   operation. Document → space mapping is currently rebuilt server-side
   via `update_spaces` MCP tools (admin-only).
-- `files upload <path>` — use the existing [`upload-batch`](upload-batch.md)
-  command, which handles glob patterns, mime detection, and progress UI.
 
 ## JSON output and scope
 
@@ -126,5 +158,4 @@ ID explicitly. This is not a combined inventory of all accessible spaces.
 ## See also
 
 - [`space`](space.md) — List and manage workspaces
-- [`upload-batch`](upload-batch.md) — Batch file upload
 - [`search`](search.md) — Full-text/semantic search across documents

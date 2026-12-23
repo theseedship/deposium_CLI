@@ -1,25 +1,27 @@
 import { readFile } from 'node:fs/promises';
 import { encodeBatchUploadFile } from './batch-upload-request';
 
-type BatchFile = { path: string; name: string; mimeType: string };
+type BatchFile = { path: string; name: string; mimeType: string; pages?: number };
 
 /** Encode one file at a time, allowing fetch backpressure to bound request memory. */
 export function createBatchUploadStream(
   files: BatchFile[],
-  options: { spaceId?: string; folderId?: string }
+  options: { spaceId?: string; folderId?: string; maxCostCents?: number }
 ): ReadableStream<Uint8Array> {
   const encoder = new TextEncoder();
   const chunks = (async function* (): AsyncGenerator<string> {
     yield '{"files":[';
     for (const [index, file] of files.entries()) {
       const content = await readFile(file.path);
-      yield `${index ? ',' : ''}${JSON.stringify(
-        encodeBatchUploadFile(content, file.name, file.mimeType)
-      )}`;
+      yield `${index ? ',' : ''}${JSON.stringify({
+        ...encodeBatchUploadFile(content, file.name, file.mimeType),
+        page_count: file.pages,
+      })}`;
     }
     yield `],"options":${JSON.stringify({
       ...(options.spaceId ? { space_id: options.spaceId } : {}),
       ...(options.folderId ? { folder_id: options.folderId } : {}),
+      max_cost_cents: options.maxCostCents,
     })}}`;
   })();
 
