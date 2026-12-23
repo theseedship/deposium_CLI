@@ -3,11 +3,13 @@ import chalk from 'chalk';
 import inquirer from 'inquirer';
 import { formatOutput } from '../utils/formatter';
 import { initializeCommand, withErrorHandling } from '../utils/command-helpers';
+import { getErrorMessage } from '../utils/errors';
 import { parseOptionalInt } from '../utils/parsers';
 import { terminalData } from '../utils/terminal-text';
 import { spaceIdOf } from '../utils/space-ref';
 import { tr } from '../utils/i18n';
 import type { MCPDocument } from '../client/types';
+import { filesUploadCommand } from './files-upload';
 
 /** The fields people read; `--format json` keeps them all. */
 function fileRow(file: MCPDocument): Record<string, unknown> {
@@ -22,8 +24,10 @@ function fileRow(file: MCPDocument): Record<string, unknown> {
 }
 
 export const filesCommand = new Command('files').description(
-  'Manage documents and files (list, show, check, rm)'
+  'Manage documents and files (upload, list, show, check, rm)'
 );
+
+filesCommand.addCommand(filesUploadCommand);
 
 // files.list — List documents (optionally filtered by space)
 filesCommand
@@ -126,47 +130,50 @@ filesCommand
     })
   );
 
-// files.rm — Delete a document (with confirmation prompt)
+// files.rm — Delete documents (with confirmation prompt)
 filesCommand
   .command('rm')
   .alias('delete')
-  .description('Delete a document by ID')
-  .argument('<id>', 'Document ID (numeric)')
+  .description('Delete documents by ID')
+  .argument('<ids...>', 'Document IDs (numeric)')
   .option('-y, --yes', 'Skip confirmation prompt')
   .option('--silent', 'Suppress progress messages')
   .action(
-    withErrorHandling(async (id: string, options) => {
+    withErrorHandling(async (ids: string[], options) => {
       const { client } = await initializeCommand();
 
       if (!options.yes) {
-        // Fetch the document so the user sees what they're about to delete
-        const doc = terminalData(await client.getDocument(id));
-        console.log(chalk.bold('\n📄 About to delete:'));
-        console.log(`  ID:        ${doc.id}`);
-        console.log(`  File name: ${doc.file_name}`);
-        console.log(`  Size:      ${doc.size} bytes`);
-        console.log(`  Type:      ${doc.doc_type} (${doc.mime_type})`);
-        console.log('');
-
+        // Fetch the documents so the user sees what they're about to delete
+        console.log(chalk.bold(tr('\n📄 About to delete:')));
+        for (const id of ids) {
+          const doc = terminalData(await client.getDocument(id));
+          console.log(`  ${doc.id}  ${doc.file_name}  (${doc.size} bytes, ${doc.mime_type})`);
+        }
         const { confirmed } = await inquirer.prompt([
           {
             type: 'confirm',
             name: 'confirmed',
-            message: chalk.red(`Delete document #${id}? This cannot be undone.`),
+            message: chalk.red(tr('Delete {0} document(s)? This cannot be undone.', ids.length)),
             default: false,
           },
         ]);
 
         if (!confirmed) {
-          console.log(chalk.gray('Cancelled.'));
+          console.log(chalk.gray(tr('Cancelled.')));
           return;
         }
       }
 
-      await client.deleteDocument(id);
-
-      if (!options.silent) {
-        console.log(chalk.green(`\n✅ Document ${id} deleted\n`));
+      const failed: string[] = [];
+      for (const id of ids) {
+        try {
+          await client.deleteDocument(id);
+          if (!options.silent) console.log(chalk.green(tr('✅ Document {0} deleted', id)));
+        } catch (error) {
+          failed.push(id);
+          console.error(chalk.red(tr('❌ Document {0}: {1}', id, getErrorMessage(error))));
+        }
       }
+      if (failed.length) throw new Error(tr('Not deleted: {0}', failed.join(', ')));
     })
   );

@@ -290,3 +290,19 @@ describe('files command', () => {
     });
   });
 });
+
+describe('files rm with several IDs', () => {
+  it('deletes the others when one fails, then says which one remains', async () => {
+    mockDeleteDocument.mockReset();
+    mockDeleteDocument.mockImplementation(async (id: string) => {
+      if (id === '2') throw new Error('No access');
+    });
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const exit = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
+    await filesCommand.parseAsync(['node', 'test', 'rm', '1', '2', '3', '--yes']);
+    expect(mockDeleteDocument.mock.calls.map(([id]) => id)).toEqual(['1', '2', '3']);
+    expect(errors.mock.calls.flat().join('\n')).toContain('Not deleted: 2');
+    expect(exit).toHaveBeenCalledWith(1);
+  });
+});

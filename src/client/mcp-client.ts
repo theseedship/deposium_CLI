@@ -88,6 +88,8 @@ export type {
   MCPApiKeyCreated,
   MCPApiKeyUsage,
   MCPClientOptions,
+  BatchUploadResponse,
+  UploadEstimate,
 } from './types';
 
 import type {
@@ -104,10 +106,13 @@ import type {
   MCPApiKeyCreated,
   MCPApiKeyUsage,
   MCPClientOptions,
+  BatchUploadResponse,
+  UploadEstimate,
 } from './types';
 
 // Re-export auth-error types/class so existing imports still resolve.
 export { MCPAuthError, type MCPAuthErrorCode, buildAuthError } from './auth-error';
+export { BatchUploadError } from './upload-error';
 
 // Re-export validate command types — consumers do
 // `import { ValidateLevel } from '@deposium/cli'`.
@@ -144,7 +149,12 @@ export type {
 } from './validate-types';
 
 import { buildAuthError } from './auth-error';
-import { connectionRefusedError, throwForKnownAxiosError } from './http-errors';
+import {
+  connectionRefusedError,
+  describeForbiddenResponse,
+  throwForKnownAxiosError,
+} from './http-errors';
+import { BatchUploadError, readUploadError } from './upload-error';
 import { generateRequestId, createAxiosErrorResult, withRetry } from './internals';
 import { postSSE, parseSSEStream, type SSEStreamContext } from './sse-stream';
 import { consumeValidateStream } from './validate-stream';
@@ -444,22 +454,54 @@ export class MCPClient {
   }
 
   /**
-   * Upload one or more files via the gateway's batch-upload endpoint.
+   * Upload one or more files via the app's batch-upload endpoint.
    *
-   * The gateway accepts JSON with base64 content for each file. The
-   * command layer checks its inline size limits before calling this method.
+   * The endpoint accepts JSON with base64 content for each file. The caller
+   * checks its limits (10 files, 10 MB each) before calling this method.
    *
    * Routes through `MCPClient` (rather than a raw fetch in the command
    * layer) so TLS enforcement, the service-key guardrail, and the
    * standard ECONNREFUSED message all apply consistently.
+   *
+   * @throws BatchUploadError when the server refuses the request.
    */
   async uploadBatch(
-    files: Array<{ path: string; name: string; mimeType: string }>,
-    options: { spaceId?: string; folderId?: string } = {}
-  ): Promise<unknown> {
-    const body = createBatchUploadStream(files, options);
+    files: Array<{ path: string; name: string; mimeType: string; pages?: number }>,
+    options: { spaceId?: string; folderId?: string; maxCostCents?: number } = {}
+  ): Promise<BatchUploadResponse> {
+    const response = await this.postUpload(createBatchUploadStream(files, options));
+    return (await response.json()) as BatchUploadResponse;
+  }
 
-    const url = `${this.baseUrl}/api/v2/files/batch-upload`;
+  /**
+   * Ask the price of an upload without sending the files. `undefined` when the
+   * server does not know this request.
+   */
+  async estimateUpload(
+    files: Array<{ name: string; size: number; mimeType: string; pages?: number }>,
+    options: { spaceId?: string; folderId?: string } = {}
+  ): Promise<UploadEstimate | undefined> {
+    const body = JSON.stringify({
+      files: files.map((file) => ({
+        name: file.name,
+        size: file.size,
+        mime_type: file.mimeType,
+        page_count: file.pages,
+      })),
+      options: { space_id: options.spaceId, folder_id: options.folderId, dry_run: true },
+    });
+    try {
+      const response = await this.postUpload(body);
+      return ((await response.json()) as { estimate?: UploadEstimate }).estimate;
+    } catch (error) {
+      // An older server reads it as an upload: too many files, or no content.
+      if (error instanceof BatchUploadError && [400, 402].includes(error.status)) return undefined;
+      throw error;
+    }
+  }
+
+  private async postUpload(body: string | ReadableStream<Uint8Array>): Promise<Response> {
+    const path = '/api/v2/files/batch-upload';
     const headers: Record<string, string> = {
       'User-Agent': `${CLI_NAME}/${CLI_VERSION} (Node.js ${process.version})`,
       'X-Client-Type': 'cli',
@@ -475,29 +517,23 @@ export class MCPClient {
         body,
         duplex: 'half',
       };
-      response = await fetchWithoutRedirect(url, request);
+      response = await fetchWithoutRedirect(`${this.baseUrl}${path}`, request);
     } catch (error) {
       if (hasErrorCauseWithCode(error, 'ECONNREFUSED')) {
         throw connectionRefusedError(this.baseUrl);
       }
       throw error;
     }
-
-    if (!response.ok) {
-      if (response.status === 401) {
-        let parsed: unknown;
-        try {
-          parsed = await response.json();
-        } catch {
-          parsed = undefined;
-        }
-        throw buildAuthError(parsed);
-      }
-      const text = await response.text().catch(() => '');
-      throw new Error(`Batch upload failed (${response.status}): ${text || response.statusText}`);
+    if (response.ok) return response;
+    if (response.status === 401) {
+      throw buildAuthError(await response.json().catch(() => undefined));
     }
-
-    return response.json();
+    if (response.status === 403) {
+      const data: unknown = await response.json().catch(() => undefined);
+      const refusal = describeForbiddenResponse(data, response.headers, this.baseUrl, path);
+      throw new BatchUploadError(refusal.message, 403, refusal.code);
+    }
+    throw await readUploadError(response);
   }
 
   /** List API keys belonging to the authenticated account. Calls `GET /api/api-keys`. */

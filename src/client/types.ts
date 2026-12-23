@@ -428,6 +428,34 @@ export interface MCPDocumentPagination {
   has_more: boolean;
 }
 
+/** Answer of `POST /api/v2/files/batch-upload`: one result per file, in order. */
+export interface BatchUploadResponse {
+  batch_id: string;
+  status: string;
+  /** What the stored files cost. */
+  total_cost_cents: number;
+  total_size_mb: number;
+  /** Pages charged. Older servers do not send it. */
+  total_pages?: number;
+  files: Array<{
+    name: string;
+    status: string;
+    file_id?: number | string;
+    error?: string;
+    code?: string;
+  }>;
+  created_at: string;
+}
+
+/** Price of an upload, asked before sending it. */
+export interface UploadEstimate {
+  pages: number;
+  cost_cents: number;
+  cost_per_page_cents: number;
+  /** `null` when the credits belong to a team owner. */
+  balance_cents: number | null;
+}
+
 /**
  * An API key as listed by `GET /api/api-keys`.
  *
