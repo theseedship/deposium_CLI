@@ -11,9 +11,9 @@ merged. Version numbers are targets.
 | #   | Milestone               | Where        | Status      |
 | --- | ----------------------- | ------------ | ----------- |
 | 0   | Prove one real upload   | No code      | Next        |
-| 1   | Truthful uploads        | CLI 3.3.0    | Planned     |
-| 2   | Searchable after upload | Server       | Planned     |
-| 3   | Thousands of files      | CLI 3.4.0    | Needs 2     |
+| 1   | Truthful uploads        | CLI 3.3.0    | In review   |
+| 2   | Searchable after upload | Server       | Started     |
+| 3   | Thousands of files      | CLI 3.3.0    | In review   |
 | 4   | Load test               | Server + CLI | Needs 3     |
 | 5   | Files over 10 MB        | Server + CLI | Needs 2     |
 | 6   | Daily management        | CLI 3.5.0    | Independent |
@@ -28,13 +28,13 @@ finds a sentence from it, then delete it.
 
 ## 1. Truthful uploads (3.3.0)
 
-- [ ] A refused file makes the command fail, with a non-zero exit code.
-- [ ] The default space applies to uploads, as it does to `search`.
-- [ ] `--dry-run` applies the same limits as a real upload.
-- [ ] Unsupported and empty files are named before anything is sent.
-- [ ] `files upload` sends one file or several. `upload-batch` keeps working.
-- [ ] `--format json` gives one result per file.
-- [ ] `files rm` accepts several IDs.
+- [x] A refused file makes the command fail, with a non-zero exit code.
+- [x] The default space applies to uploads, as it does to `search`.
+- [x] `--dry-run` applies the same limits as a real upload.
+- [x] Unsupported and empty files are named before anything is sent.
+- [x] `files upload` sends one file or several. `upload-batch` keeps working.
+- [x] `--format json` gives one result per file.
+- [x] `files rm` accepts several IDs.
 
 **Check:** a script can tell from the exit code and the JSON which files were stored.
 
@@ -43,21 +43,21 @@ finds a sentence from it, then delete it.
 - [ ] An uploaded document is indexed without opening the app.
 - [ ] One request returns the indexing status of many files.
 - [ ] Sending the same file again after a lost connection creates no duplicate and no second charge.
-- [ ] The credit balance and the cost of an upload can be read with an API key.
+- [x] The credit balance and the cost of an upload can be read with an API key.
 
 **Check:** the scenario of milestone 0 passes from the command line alone.
 
-## 3. Thousands of files (3.4.0)
+## 3. Thousands of files (3.3.0)
 
-- [ ] `files upload ./folder --recursive`, sent in groups.
-- [ ] Before sending: number of files, estimated cost, credit balance, and a confirmation.
-- [ ] `--max-cost` stops before a budget is exceeded.
-- [ ] A local journal: the same command after an interruption sends only what is missing.
-- [ ] When credits run out, the upload stops cleanly and resumes after a top-up.
-- [ ] Files already sent are recognized by their content.
-- [ ] Retries follow the delay the server asks for.
+- [x] `files upload ./folder`, subfolders included, sent in groups.
+- [x] Before sending: number of files, estimated cost, credit balance, and a confirmation.
+- [x] `--max-cost` stops before a budget is exceeded.
+- [x] A local journal: the same command after an interruption sends only what is missing.
+- [x] When credits run out, the upload stops cleanly and resumes after a top-up.
+- [x] Files already sent are recognized by their content.
+- [x] Retries follow the delay the server asks for.
 - [ ] `--wait` follows the indexing until the end.
-- [ ] A final report: sent, already there, refused and why.
+- [x] A final report: sent, already there, refused and why.
 
 **Check:** 1,000 files, interrupted twice, end with 1,000 documents, no duplicate and the announced
 cost.
