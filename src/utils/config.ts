@@ -198,13 +198,45 @@ try {
 
 const encryptionKey = deriveEncryptionKey();
 
-const config = new Conf<DeposiumConfig>({
-  projectName: 'deposium-cli',
-  configName: 'config',
-  cwd: CONFIG_DIR,
-  encryptionKey,
-  configFileMode: 0o600, // Owner read/write only
-});
+const unreadableBackup = (file: string): string => `${file}.unreadable.bak`;
+
+/**
+ * Open a store. The key depends on the machine and user names, so a renamed
+ * machine cannot read its old files. Set such a file aside and start empty:
+ * otherwise every command fails at import, `--version` included.
+ */
+function openStore<T extends object>(configName: string): Conf<T> {
+  const open = (): Conf<T> =>
+    new Conf<T>({
+      projectName: 'deposium-cli',
+      configName,
+      cwd: CONFIG_DIR,
+      encryptionKey,
+      configFileMode: 0o600, // Owner read/write only
+    });
+  try {
+    return open();
+  } catch (error) {
+    // Conf does not export its decryption error. Permission errors and the like must surface.
+    const unreadable =
+      error instanceof Error &&
+      (error.name === 'SyntaxError' || error.message === 'Failed to decrypt config data.');
+    if (!unreadable) throw error;
+    const file = path.join(CONFIG_DIR, `${configName}.json`);
+    fs.renameSync(file, unreadableBackup(file));
+    console.error(
+      chalk.yellow(
+        `⚠️  Cannot read ${file} (was this machine or user renamed?). Moved to ${unreadableBackup(file)}. ` +
+          (configName === 'credentials'
+            ? 'Run: deposium auth login'
+            : 'Settings are back to defaults.')
+      )
+    );
+    return open();
+  }
+}
+
+const config = openStore<DeposiumConfig>('config');
 
 // Separate encrypted store for credentials (API key)
 interface CredentialsStore {
@@ -213,13 +245,12 @@ interface CredentialsStore {
   apiKeyOrigins?: string[];
 }
 
-const credentials = new Conf<CredentialsStore>({
-  projectName: 'deposium-cli',
-  configName: 'credentials',
-  cwd: CONFIG_DIR,
-  encryptionKey,
-  configFileMode: 0o600,
-});
+const credentials = openStore<CredentialsStore>('credentials');
+
+/** The copy set aside by `openStore` still holds the key saved under the former machine name. */
+function removeUnreadableCredentials(): void {
+  fs.rmSync(unreadableBackup(credentials.path), { force: true });
+}
 
 // Re-insert migrated data into encrypted stores
 if (_migrationData) {
@@ -422,6 +453,7 @@ function configuredOrigins(): string[] {
 export function setApiKey(key: string): void {
   credentials.set('apiKey', key);
   credentials.set('apiKeyOrigins', configuredOrigins());
+  removeUnreadableCredentials();
 }
 
 /**
@@ -475,6 +507,7 @@ export function deleteApiKey(): void {
   credentials.delete('apiKey');
   credentials.delete('apiKeyOrigins');
   config.delete('apiKey');
+  removeUnreadableCredentials();
 }
 
 /**

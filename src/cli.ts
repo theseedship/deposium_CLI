@@ -216,4 +216,21 @@ async function runCli(): Promise<void> {
   await program.parseAsync(process.argv);
 }
 
-void runCli();
+// A prompt whose input ends (no terminal, closed pipe) never settles: Node then
+// runs out of work and exits 0, as if the command had succeeded.
+let finished = false;
+process.once('beforeExit', () => {
+  if (finished) return;
+  console.error(
+    chalk.red(
+      tr(
+        '\n❌ Input ended before the command finished. Run it in a terminal, or set DEPOSIUM_API_KEY for scripts.'
+      )
+    )
+  );
+  process.exitCode = 1;
+});
+
+void runCli().finally(() => {
+  finished = true;
+});

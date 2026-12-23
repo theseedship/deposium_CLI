@@ -55,6 +55,10 @@ the `.plaintext.bak` file that versions before 1.9.3 left behind.
 
 The derived key is not secret, so this encryption only prevents casual reading.
 
+If the machine or user is renamed, the old files can no longer be read. The CLI
+moves them to `*.unreadable.bak`, starts with default settings and asks you to
+log in again. The credentials copy is deleted at that login.
+
 ### Full Example
 
 ```bash

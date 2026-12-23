@@ -19,6 +19,7 @@ export const compoundCommand = new Command('compound')
     new Command('analyze')
       .description('Deep reasoning with multi-tool orchestration')
       .argument('<query>', 'Complex query for analysis')
+      .option('--code', 'Let the server run code (needs an API key with the execute scope)')
       .option('-f, --format <type>', 'Output format (json|markdown)', 'markdown')
       .action(
         withErrorHandling(async (query, options) => {
@@ -28,6 +29,7 @@ export const compoundCommand = new Command('compound')
           if (!json) console.log(chalk.bold('\nGeneral AI — no document space selected.\n'));
           const content = await runCompoundAnalysis(client, globalChatHistory, query, {
             spinner: !json,
+            code: options.code,
           });
 
           formatOutput(content, options.format);

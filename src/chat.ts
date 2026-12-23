@@ -460,7 +460,7 @@ async function inquirerPrompt(prompt: SSEChatPrompt): Promise<AgentResumePayload
     }
     const { choice } = await inquirer.prompt([
       {
-        type: 'list',
+        type: 'select',
         name: 'choice',
         message: terminalText(prompt.title ?? prompt.message ?? 'Choose an option:'),
         choices: options.map((o) => ({
@@ -538,7 +538,7 @@ async function inquirerPrompt(prompt: SSEChatPrompt): Promise<AgentResumePayload
         }
         const { value } = await inquirer.prompt([
           {
-            type: 'list',
+            type: 'select',
             name: 'value',
             message: label,
             choices: options.map((o) => ({

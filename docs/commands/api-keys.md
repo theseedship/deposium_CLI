@@ -56,10 +56,11 @@ deposium api-keys new -n "Quick test" -s read,execute
 **Options:**
 
 - `-n, --name <name>` — **required**, human-readable name
-- `-s, --scopes <list>` — Comma-separated scopes:
+- `-s, --scopes <list>` — Comma-separated scopes. Without it the key is
+  **read-only**, and the server refuses its uploads and changes:
   - `read` — Read-only access (search, list)
   - `write` — Create / update content
-  - `execute` — Run code (sandbox)
+  - `execute` — Run code (sandbox), e.g. `compound analyze --code`
   - `execute:network` — Code execution with network access
   - `admin` — Admin operations (varies by feature)
 - `-t, --tier <tier>` — `free` / `pro` / `enterprise`. Server may override

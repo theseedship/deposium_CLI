@@ -14,6 +14,9 @@ deposium compound analyze "Explain quantum computing"
 deposium compound analyze "Explain quantum computing" --format json
 ```
 
+The server does not run code unless you add `--code`, which needs an API key with
+the `execute` scope.
+
 `-f, --format <type>` accepts `markdown` (default) or `json`. The direct command
 is one-shot. Its in-memory history ends with the process. In the interactive
 menu, **Advanced → General AI (Compound)** retains its own successful exchanges;

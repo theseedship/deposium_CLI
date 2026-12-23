@@ -7,12 +7,14 @@ export async function runCompoundAnalysis(
   client: Pick<MCPClient, 'callTool'>,
   history: ChatHistory,
   query: string,
-  options: { spinner?: boolean } = {}
+  options: { spinner?: boolean; code?: boolean } = {}
 ): Promise<unknown> {
   const context = history.getContext(6);
   const result = await client.callTool(
     'compound_analyze',
-    { query, ...(context ? { context } : {}) },
+    // The server requires the `execute` scope as soon as code execution is on,
+    // and it is on unless the caller turns it off.
+    { query, enable_code: options.code ?? false, ...(context ? { context } : {}) },
     { spinner: options.spinner ?? true }
   );
   if (result.isError) throw new Error(mcpErrorMessage(result.content));
