@@ -113,6 +113,35 @@ function isRunning(pid: number): boolean {
   }
 }
 
+/** Whether the lock was left by a killed process. */
+function isLeftOver(file: string): boolean {
+  const found = fs.statSync(file, { throwIfNoEntry: false });
+  if (!found) return false;
+  const pid = Number(fs.readFileSync(file, 'utf8'));
+  // Empty: another process has just created it and is about to write its number.
+  return pid > 0 ? !isRunning(pid) : Date.now() - found.mtimeMs > 10_000;
+}
+
+/**
+ * Remove a lock left by a killed process. Only one process at a time may do it:
+ * another one could remove the new lock of the first.
+ */
+function clearLeftOver(file: string): void {
+  const guard = `${file}.clearing`;
+  const since = fs.statSync(guard, { throwIfNoEntry: false })?.mtimeMs;
+  if (since && Date.now() - since > 60_000) fs.rmSync(guard, { force: true });
+  try {
+    fs.writeFileSync(guard, '', { flag: 'wx', mode: 0o600 });
+  } catch {
+    return;
+  }
+  try {
+    if (isLeftOver(file)) fs.rmSync(file, { force: true });
+  } finally {
+    fs.rmSync(guard, { force: true });
+  }
+}
+
 /**
  * One upload at a time on this computer: two would send the same files twice.
  * Returns the function that gives the place back.
@@ -125,8 +154,8 @@ export function lockUploads(): () => void {
       break;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
-      const pid = Number(fs.readFileSync(file, 'utf8'));
-      if (attempt || (Number.isInteger(pid) && pid > 0 && isRunning(pid)))
+      if (attempt || !isLeftOver(file)) {
+        const pid = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') || '?' : '?';
         throw new Error(
           tr(
             'Another upload is running on this computer (process {0}). Wait for it to end. If there is none, delete {1}.',
@@ -135,7 +164,8 @@ export function lockUploads(): () => void {
           ),
           { cause: error }
         );
-      fs.rmSync(file, { force: true });
+      }
+      clearLeftOver(file);
     }
   }
   const release = (): void => fs.rmSync(file, { force: true });

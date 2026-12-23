@@ -191,6 +191,23 @@ test('names every path without a file, before anything is sent', async () => {
   );
 });
 
+test('files with the same name and size are never mixed up after a cut', async () => {
+  for (const [folder, content] of [
+    ['a', 'AAAA'],
+    ['b', 'BBBB'],
+  ]) {
+    await mkdir(path.join(docs, folder));
+    await writeFile(path.join(docs, folder, 'report.md'), content);
+  }
+  server.cutAfter = 2;
+  const { sent } = await send();
+  expect(server.uploads.map(({ files }) => files.length)).toEqual([1, 1]);
+  expect(sent.map(({ file, id }) => [path.basename(path.dirname(file.path)), id])).toEqual([
+    ['a', '1'],
+    ['b', '2'],
+  ]);
+});
+
 test('one refused file does not hold back the others', async () => {
   const names = await writeNotes(25);
   server.refusedName = names[3];
@@ -240,6 +257,13 @@ test('one upload at a time, and a lock left by a dead process is ignored', async
   unlock();
   await writeFile(path.join(home.folder, '.deposium', 'uploads', 'lock'), '999999999');
   lockUploads()();
+  // Just created by another process, its number not written yet.
+  await writeFile(path.join(home.folder, '.deposium', 'uploads', 'lock'), '');
+  expect(() => lockUploads()).toThrow('Another upload is running');
+  // Another process is clearing the lock of a killed one.
+  await writeFile(path.join(home.folder, '.deposium', 'uploads', 'lock'), '999999999');
+  await writeFile(path.join(home.folder, '.deposium', 'uploads', 'lock.clearing'), '');
+  expect(() => lockUploads()).toThrow('Another upload is running');
 });
 
 test('a folder gives its documents; what is left out is said', async () => {

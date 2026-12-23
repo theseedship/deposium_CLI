@@ -165,9 +165,16 @@ export async function settleUnconfirmed(
 function nextBatch(queue: PreparedFile[], limit: number): PreparedFile[] {
   let bytes = 0;
   let count = 0;
+  const looks = new Set<string>();
   while (count < Math.min(queue.length, limit)) {
-    bytes += queue[count].size;
+    const { size, name } = queue[count];
+    bytes += size;
     if (count && bytes > BYTES_PER_BATCH) break;
+    // After a cut, a stored file is recognized by its name and size: two files
+    // that look the same never leave in the same request.
+    const look = `${size}/${name}`;
+    if (looks.has(look)) break;
+    looks.add(look);
     count++;
   }
   return queue.splice(0, count);
