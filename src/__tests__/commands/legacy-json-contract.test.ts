@@ -5,7 +5,10 @@ const { client, init } = vi.hoisted(() => {
   const client = { callTool: vi.fn() };
   return {
     client,
-    init: vi.fn().mockResolvedValue({ client, config: { defaultSpace: 'fixture-space' } }),
+    init: vi.fn().mockResolvedValue({
+      client,
+      config: { defaultSpace: '11111111-1111-4111-8111-111111111111' },
+    }),
   };
 });
 vi.mock('../../utils/command-helpers', async (original) => ({
@@ -90,11 +93,18 @@ test.each(
     resetOptions(command);
     const output = vi.spyOn(console, 'log').mockImplementation(() => {});
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const content = [{ type: 'text', text: JSON.stringify({ fixture: true }) }];
+    const answer = { fixture: true, diagnostic: { physical_documents: 3 } };
+    const content = [{ type: 'text', text: JSON.stringify(answer) }];
     client.callTool.mockResolvedValue({ content, isError: false });
     await command.parseAsync(['node', 'test', ...args, '--format', 'json']);
     expect(error).not.toHaveBeenCalled();
-    expect(JSON.parse(output.mock.calls.flat().join('\n'))).toEqual(content);
+    expect(JSON.parse(output.mock.calls.flat().join('\n'))).toEqual(
+      args[0] === 'stats' && command === corpusCommand
+        ? expect.objectContaining({ total_documents: 3 })
+        : command === uiCommand
+          ? content // The resource is the result: it keeps its envelope.
+          : answer
+    );
     expect(init).toHaveBeenCalledWith({ machineReadable: true });
     expect(client.callTool).toHaveBeenCalledWith(expect.any(String), expect.any(Object), {
       spinner: false,

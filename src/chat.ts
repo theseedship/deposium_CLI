@@ -183,6 +183,8 @@ export interface RunChatTurnArgs {
   prompter?: (prompt: SSEChatPrompt) => Promise<AgentResumePayload>;
   activity?: ChatActivity;
   onDetails?: (details: ChatTurnDetails) => void;
+  /** One question outside a conversation: do not advertise its slash commands. */
+  oneShot?: boolean;
 }
 
 /** Drive one turn with HITL, canonical answer handling, activity cleanup and scoped inspection data. */
@@ -329,7 +331,7 @@ export async function runChatTurn(args: RunChatTurnArgs): Promise<string> {
   } finally {
     activity.stop();
     // Verification signals must survive a stream or HITL-resume failure.
-    printChatVerification(verifications, args.verbose);
+    printChatVerification(verifications, args.verbose, !args.oneShot);
     args.onDetails?.({ citations: completed && !suppressResponse ? citations : [], verifications });
   }
 }

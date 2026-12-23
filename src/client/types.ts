@@ -372,6 +372,11 @@ export interface MCPSpace {
   name: string;
   description?: string;
   created_at: string;
+  /** Fields the space catalogue answers today. */
+  fileCount?: number;
+  userRole?: string;
+  ownerName?: string;
+  createdAt?: string;
 }
 
 /**

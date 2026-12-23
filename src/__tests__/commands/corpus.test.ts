@@ -16,12 +16,32 @@ vi.mock('../../utils/auth', () => ({
 }));
 
 vi.mock('../../utils/config', () => ({
-  getConfig: vi.fn().mockReturnValue({ defaultTenant: 't1', defaultSpace: 's1' }),
+  getConfig: vi
+    .fn()
+    .mockReturnValue({ defaultTenant: 't1', defaultSpace: '11111111-1111-4111-8111-111111111111' }),
   getBaseUrl: vi.fn().mockReturnValue('http://localhost:3003'),
   isInsecureMode: vi.fn().mockReturnValue(false),
 }));
 
 import { corpusCommand } from '../../commands/corpus';
+
+/** Shape of a `deposium_analyze` answer: the data, then the summary of the call. */
+const STATS = [
+  {
+    type: 'text',
+    text: JSON.stringify({
+      total_documents: 46,
+      diagnostic: {
+        physical_documents: 13,
+        stored_known_parent_count: 12,
+        indexed_units: 78,
+        connector_files: 0,
+        index_status: 'complete',
+      },
+    }),
+  },
+  { type: 'text', text: JSON.stringify({ _deposium_meta: { success: true, partial: false } }) },
+];
 
 describe('corpus command', () => {
   let consoleErrorSpy: ReturnType<typeof vi.spyOn>;
@@ -67,14 +87,29 @@ describe('corpus command', () => {
     expect(snapshot?.aliases()).toContain('realtime-eval');
   });
 
-  it('stats subcommand calls corpus_stats with tenant/space from config', async () => {
-    mockCallTool.mockResolvedValue({ content: { documents: 100 }, isError: false });
+  it('stats prints the measured counts of the space, not the older counters', async () => {
+    mockCallTool.mockResolvedValue({ content: STATS, isError: false });
     await corpusCommand.parseAsync(['node', 'test', 'stats']);
     expect(mockCallTool).toHaveBeenCalledWith(
-      'corpus_stats',
-      { tenant_id: 't1', space_id: 's1' },
+      'deposium_analyze',
+      {
+        target: 'corpus',
+        diagnostic_only: true,
+        include_stats: true,
+        spaces: ['11111111-1111-4111-8111-111111111111'],
+      },
       expect.any(Object)
     );
+    const printed = vi.mocked(console.log).mock.calls.flat().join('\n');
+    expect(printed).toContain('13');
+    expect(printed).not.toContain('46');
+  });
+
+  it('stats fails instead of printing 0 when the server gives no document count', async () => {
+    mockCallTool.mockResolvedValue({ content: { total_documents: 0 }, isError: false });
+    await corpusCommand.parseAsync(['node', 'test', 'stats']);
+    expect(consoleErrorSpy.mock.calls.flat().join(' ')).toContain('document count');
+    expect(exitSpy).toHaveBeenCalledWith(1);
   });
 
   it('handles isError gracefully', async () => {
@@ -91,12 +126,18 @@ describe('corpus command', () => {
     expect(exitSpy).toHaveBeenCalledWith(1);
   });
   it('stats JSON remains parseable without a progress banner', async () => {
-    mockCallTool.mockResolvedValue({ content: { total_documents: 126 }, isError: false });
+    mockCallTool.mockResolvedValue({ content: STATS, isError: false });
     await corpusCommand.parseAsync(['node', 'test', 'stats', '--format', 'JSON']);
     const calls = vi.mocked(console.log).mock.calls;
     expect(calls).toHaveLength(1);
-    expect(JSON.parse(String(calls[0]?.[0]))).toEqual({ total_documents: 126 });
-    expect(mockCallTool).toHaveBeenCalledWith('corpus_stats', expect.any(Object), {
+    expect(JSON.parse(String(calls[0]?.[0]))).toEqual({
+      total_documents: 13,
+      indexed_documents: 12,
+      indexed_passages: 78,
+      connector_files: 0,
+      index_status: 'complete',
+    });
+    expect(mockCallTool).toHaveBeenCalledWith('deposium_analyze', expect.any(Object), {
       spinner: false,
     });
   });

@@ -21,9 +21,9 @@ export function configureLanguageHelp(command: Command): void {
     formatHelp: (cmd, helper) => {
       const text = defaults.formatHelp(cmd, helper);
       return getLanguage() === 'fr'
-        ? text.replace(/^(Usage|Arguments|Options|Commands|Global Options):/gm, (label) =>
-            tr(label)
-          )
+        ? text
+            .replace(/^(Usage|Arguments|Options|Commands|Global Options):/gm, (label) => tr(label))
+            .replace(/^[A-Z][A-Za-z ]+:$/gm, (heading) => tr(heading))
         : text;
     },
   });

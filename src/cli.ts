@@ -3,6 +3,9 @@
 import './utils/debug-env'; // First: `debug` reads DEBUG when it is loaded
 import { Command } from 'commander';
 import chalk from 'chalk';
+import { askCommand } from './commands/ask';
+import { callCommand } from './commands/call';
+import { chatCommand } from './commands/chat';
 import { searchCommand } from './commands/search';
 import { graphCommand } from './commands/graph';
 import { corpusCommand } from './commands/corpus';
@@ -108,97 +111,60 @@ program
     runPreflight(program.args[0], { insecure: globalOpts.insecure });
   });
 
-// Commands
-program.addCommand(authCommand);
-program.addCommand(toolsCommand);
+// Commands, in the order and groups that `deposium --help` shows
+program.commandsGroup('Ask and search:');
+program.addCommand(askCommand);
+program.addCommand(chatCommand);
 program.addCommand(searchCommand);
-program.addCommand(graphCommand);
-program.addCommand(corpusCommand);
-program.addCommand(compoundCommand);
-program.addCommand(configCommand);
-program.addCommand(settingsCommand);
-program.addCommand(healthCommand);
-program.addCommand(intelligenceCommand);
-program.addCommand(leanragCommand);
-program.addCommand(mermaidCommand);
-program.addCommand(evaluateCommand);
-program.addCommand(dspyCommand);
-program.addCommand(uiCommand);
-program.addCommand(logsCommand, { hidden: true });
-program.addCommand(queryHistoryCommand);
-program.addCommand(duckdbCommand, { hidden: true });
-program.addCommand(uploadBatchCommand);
-program.addCommand(benchmarkCommand);
+
+program.commandsGroup('Spaces and documents:');
 program.addCommand(spaceCommand);
 program.addCommand(filesCommand);
-program.addCommand(apiKeysCommand);
+program.addCommand(uploadBatchCommand);
+program.addCommand(corpusCommand);
+
+program.commandsGroup('Scripts and integrations:');
+program.addCommand(callCommand);
+program.addCommand(toolsCommand);
+
+program.commandsGroup('Advanced analysis:');
+program.addCommand(graphCommand);
+program.addCommand(intelligenceCommand);
+program.addCommand(compoundCommand);
+program.addCommand(mermaidCommand);
+program.addCommand(evaluateCommand);
+program.addCommand(benchmarkCommand);
+program.addCommand(dspyCommand);
+program.addCommand(queryHistoryCommand);
 program.addCommand(validateCommand);
 program.addCommand(temporalAssertionCommand);
 
-// Interactive mode
-async function openInteractiveMenu(): Promise<void> {
-  const { startInteractive } = await import('./interactive.js');
-  await startInteractive();
-}
+// Still callable, but the server reserves or disables them, or answers a page that
+// only an MCP app host can display.
+program.addCommand(leanragCommand, { hidden: true });
+program.addCommand(uiCommand, { hidden: true });
+program.addCommand(logsCommand, { hidden: true });
+program.addCommand(duckdbCommand, { hidden: true });
 
-configureDefaultAction(program, openInteractiveMenu);
-
+program.commandsGroup('Account and settings:');
+program.addCommand(authCommand);
+program.addCommand(apiKeysCommand);
+program.addCommand(settingsCommand);
+program.addCommand(configCommand);
+program.addCommand(healthCommand);
 program
   .command('interactive')
   .alias('i')
   .description('Start interactive mode (REPL)')
   .action(openInteractiveMenu);
 
-// Chat mode
-const VALID_ON_AMBIGUOUS = ['prompt', 'fail', 'dump', 'pick-first'] as const;
-type OnAmbiguousMode = (typeof VALID_ON_AMBIGUOUS)[number];
+configureDefaultAction(program, openInteractiveMenu);
 
-program
-  .command('chat')
-  .description('Start AI chat mode (continuous conversation)')
-  .option('-s, --space <id>', 'Chat in one accessible space')
-  .option('--verbose', 'Show all verification notes after the answer')
-  .option('--direct', 'Bypass Edge Runtime, connect directly to MCP server (dev only)')
-  .option(
-    '--on-ambiguous <mode>',
-    `HITL policy when the server pauses for input — one of: ${VALID_ON_AMBIGUOUS.join('|')}. ` +
-      `Defaults to 'prompt' in a TTY, 'fail' otherwise.`
-  )
-  .action(
-    async (options: {
-      direct?: boolean;
-      onAmbiguous?: string;
-      verbose?: boolean;
-      space?: string;
-    }) => {
-      let onAmbiguous: OnAmbiguousMode | undefined;
-      if (options.onAmbiguous) {
-        if (!VALID_ON_AMBIGUOUS.includes(options.onAmbiguous as OnAmbiguousMode)) {
-          console.error(
-            chalk.red(
-              `❌ Invalid --on-ambiguous value: '${options.onAmbiguous}'. ` +
-                `Must be one of: ${VALID_ON_AMBIGUOUS.join(', ')}`
-            )
-          );
-          process.exit(2);
-        }
-        onAmbiguous = options.onAmbiguous as OnAmbiguousMode;
-      }
-
-      const { startChat } = await import('./chat.js');
-      try {
-        await startChat({
-          direct: options.direct,
-          onAmbiguous,
-          verbose: options.verbose,
-          space: options.space,
-        });
-      } catch (error: unknown) {
-        console.error(chalk.red(tr('\n❌ Error:')), getErrorMessage(error));
-        process.exitCode = 1;
-      }
-    }
-  );
+// Interactive mode
+async function openInteractiveMenu(): Promise<void> {
+  const { startInteractive } = await import('./interactive.js');
+  await startInteractive();
+}
 
 async function runCli(): Promise<void> {
   const args = process.argv.slice(2);

@@ -19,7 +19,7 @@ describe('authorized chat scope', () => {
       label: 'First',
     });
     await expect(selectChatScope(client(), { space: 'foreign' }, false)).rejects.toThrow(
-      'accessible catalogue'
+      'Space not found'
     );
   });
   test('a noninteractive session requires explicit scope instead of silently searching all', async () => {
@@ -48,12 +48,12 @@ describe('authorized chat scope', () => {
     vi.mocked(inquirer.prompt).mockClear();
     await expect(
       selectChatScope(client(), { space: 'foreign', initialSpace: 'first' }, true)
-    ).rejects.toThrow('accessible catalogue');
+    ).rejects.toThrow('Space not found');
     expect(inquirer.prompt).not.toHaveBeenCalled();
   });
   test('all is not treated as an implicit expansion to every listed space', async () => {
     await expect(selectChatScope(client(), { space: 'all' }, false)).rejects.toThrow(
-      'accessible catalogue'
+      'Space not found'
     );
   });
   test('interactive selection uses accessible space choices', async () => {
@@ -117,7 +117,7 @@ describe('local chat commands', () => {
     const context = { client: client(), history, scope: { spaceIds: ['first'], label: 'First' } };
     await expect(
       executeChatCommand({ command: 'space', argument: 'foreign' }, context)
-    ).rejects.toThrow('accessible catalogue');
+    ).rejects.toThrow('Space not found');
     expect(context.scope.spaceIds).toEqual(['first']);
     expect(history.isEmpty()).toBe(false);
   });

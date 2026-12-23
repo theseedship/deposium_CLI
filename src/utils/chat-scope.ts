@@ -2,7 +2,9 @@ import { tr } from './i18n';
 import inquirer from 'inquirer';
 import { menuPageSize } from './menu-layout';
 import type { MCPClient } from '../client/mcp-client';
+import type { MCPSpace } from '../client/types';
 import { terminalText } from './terminal-text';
+import { findSpace } from './space-ref';
 
 export interface ChatScope {
   spaceIds: string[];
@@ -13,6 +15,16 @@ export interface ChatScopeOptions {
   space?: string;
   promptMessage?: string;
   initialSpace?: string;
+}
+
+/** The default space, or none when it is unset, gone or ambiguous. */
+export function preferredSpace(spaces: MCPSpace[], reference?: string): MCPSpace | undefined {
+  if (!reference?.trim()) return undefined;
+  try {
+    return findSpace(spaces, reference);
+  } catch {
+    return undefined;
+  }
 }
 
 /** Resolve only from the authenticated catalogue; the server rechecks each call. */
@@ -28,11 +40,9 @@ export async function selectChatScope(
     throw new Error(tr('No accessible spaces. Create a space in DEPOSIUM first.'));
   let selected = options.space?.trim();
   if (!selected) {
-    const preferred = spaces.find(
-      (space) => space.id.toLowerCase() === options.initialSpace?.trim().toLowerCase()
-    );
+    const preferred = preferredSpace(spaces, options.initialSpace);
     if (!interactive) {
-      if (!preferred) throw new Error(tr('Choose an explicit scope with --space <id>.'));
+      if (!preferred) throw new Error(tr('Choose a space with --space <name or ID>.'));
       return { spaceIds: [preferred.id], label: terminalText(preferred.name) };
     }
     if (options.initialSpace && !preferred)
@@ -60,9 +70,7 @@ export async function selectChatScope(
     ]);
     selected = answer.space;
   }
-  const space = spaces.find((space) => space.id.toLowerCase() === selected.toLowerCase());
-  if (!space)
-    throw new Error(tr('Space is not in your accessible catalogue. Use /spaces to list it.'));
+  const space = findSpace(spaces, selected);
   return { spaceIds: [space.id], label: terminalText(space.name) };
 }
 
@@ -77,7 +85,7 @@ export const CHAT_HELP = [
   '/help       Show chat commands',
   '/spaces     List accessible spaces',
   '/space      Choose a space (clears history when scope changes)',
-  '/space <id> Choose an accessible space by ID',
+  '/space <name> Choose an accessible space by name or ID',
   '/clear      Clear conversation history',
   '/history    View conversation history',
   '/sources    List sources received for the last answer',

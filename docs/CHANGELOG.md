@@ -1,5 +1,35 @@
 # Changelog
 
+## 2.0.0 — Correct counts, plain JSON, space names
+
+### Breaking
+
+- `--format json` prints the data alone. It used to print the MCP envelope, with the data as text inside it. Replace `jq '.[0].text | fromjson'` with `jq .`. `deposium call <tool> --raw` and the `ui` commands keep the envelope.
+- `corpus stats` returns `total_documents`, `indexed_documents`, `indexed_passages`, `connector_files` and `index_status`. It no longer returns page, entity and relation counts, which did not match the documents of the space.
+- `search` returns the fields of `deposium_search`. `--tenant`, `--graph` and `--fuzzy` are removed; `--vector` and `--fts` cannot be combined. `corpus stats --tenant` is removed.
+- `--space` needs the UUID or the name of a space you can access. Any other value is now an error instead of an empty result.
+
+### Added
+
+- `deposium ask "<question>"` answers one question with its sources, as text or JSON.
+- `deposium call <tool> --args '<json>'` calls any MCP tool from a script.
+- Every `--space` option accepts the name of a space. `upload-batch` gains `--space`; `--space-id` still works.
+- The SDK exports `toolAnswer`, which takes the data out of a tool result.
+- A guide to [use Deposium from an application](guides/integration.md).
+
+### Fixed
+
+- `corpus stats`, `search` and the interactive menu read the spaces shared with you. They showed 0 documents or refused access.
+- `corpus stats` counts documents. It counted their extracts too.
+- Tables fit the terminal, and `space list` and `files list` show the fields people read.
+- A mistyped command suggests the right one instead of "too many arguments".
+- `deposium help <command>` works.
+
+### Changed
+
+- `deposium --help` groups the commands by use. `leanrag`, disabled on the server, and `ui` are hidden.
+- A partial result prints a warning on stderr.
+
 ## 1.10.0 — Commands realigned with the server
 
 The server refused or silently ignored the options replaced below.

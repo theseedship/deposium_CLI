@@ -9,7 +9,9 @@ Official command-line interface for [Deposium](https://deposium.ai) — document
 
 Deposium CLI is the terminal interface to the Deposium platform. It exposes:
 
-- 🔍 **Search**: DuckDB vector (VSS) and full-text (BM25) search
+- 💬 **Ask and chat**: Answers from your documents, with their sources
+- 🔍 **Search**: Passages by meaning and by keywords
+- 🧩 **Scripts and applications**: `ask`, `call` and plain JSON output
 - 🔗 **Graph**: Network analysis and path finding
 - 📊 **Corpus**: Statistics and quality evaluation
 - 🤖 **General AI (Compound)**: Server reasoning and optional web research, without a selected document space
@@ -28,6 +30,7 @@ Detailed documentation is available in the `docs/` directory:
 
 **For SDK / programmatic consumers:**
 
+- **[Use Deposium from an application](docs/guides/integration.md)** — CLI, MCP server or SDK?
 - **[MCP Auth Error Codes](docs/development/error-codes.md)** — `MCPAuthError` class + stable `errorCode` enum
 - **[Contributing](docs/development/contributing.md)**
 - **[Release and npm staging guide](docs/development/releases.md)**
@@ -38,8 +41,10 @@ Detailed documentation is available in the `docs/` directory:
 | Command                                                       | Description                                    |
 | :------------------------------------------------------------ | :--------------------------------------------- |
 | **[api-keys](docs/commands/api-keys.md)**                     | Manage server-side API keys                    |
+| **[ask](docs/commands/ask.md)**                               | Ask one question, with sources                 |
 | **[auth](docs/commands/auth.md)**                             | Authenticate the CLI (local store)             |
 | **[benchmark](docs/commands/benchmark.md)**                   | Run LLM benchmarks (OpenBench)                 |
+| **[call](docs/commands/call.md)**                             | Call one MCP tool from a script                |
 | **[chat](docs/commands/chat.md)**                             | Interactive AI chat mode                       |
 | **[compound](docs/commands/compound.md)**                     | Multi-tool logic and reasoning                 |
 | **[config](docs/commands/config.md)**                         | CLI configuration management                   |
@@ -51,11 +56,11 @@ Detailed documentation is available in the `docs/` directory:
 | **[graph](docs/commands/graph.md)**                           | Graph analysis and traversal                   |
 | **[health](docs/commands/health.md)**                         | System health and connectivity                 |
 | **[intelligence](docs/commands/intelligence.md)**             | AI query analysis and hints                    |
-| **[leanrag](docs/commands/leanrag.md)**                       | Optimized retrieval (LeanRAG)                  |
+| **[leanrag](docs/commands/leanrag.md)**                       | LeanRAG (disabled on the server today)         |
 | **[logs](docs/commands/logs.md)**                             | Server logs (platform operators only)          |
 | **[mermaid](docs/commands/mermaid.md)**                       | Diagram generation and querying                |
 | **[query-history](docs/commands/query-history.md)**           | Track and analyze query history                |
-| **[search](docs/commands/search.md)**                         | Document search (Vector/BM25 FTS)              |
+| **[search](docs/commands/search.md)**                         | Document search (meaning, keywords)            |
 | **[space](docs/commands/space.md)**                           | Manage workspaces (list/show/create)           |
 | **[temporal-assertion](docs/commands/temporal-assertion.md)** | Oracle: temporal-assertion fixtures            |
 | **[tools](docs/commands/tools.md)**                           | List available MCP tools                       |
@@ -88,18 +93,19 @@ API access depends on the features enabled for your account and server permissio
 
    ```bash
    deposium space list
-   deposium search "a phrase from your document" --space YOUR_SPACE_ID
+   deposium search "a phrase from your document" --space "Your space"
+   deposium ask "a question about it" --space "Your space"
    ```
 
-Use a space ID from `deposium space list` in the search command. `auth login` uses a key you already created; it does not create one.
+`--space` accepts the name or the ID shown by `deposium space list`. `auth login` uses a key you already created; it does not create one.
 
 For URL questions, older versions, and local development, see the [configuration guide](docs/guides/configuration.md). The [installation guide](docs/guides/installation.md) covers other installation methods.
 
 ### Choose how to use the CLI
 
-- `deposium search "a phrase from your document" --space YOUR_SPACE_ID` runs one command and returns to your shell. Your stored login remains available for the next command.
+- `deposium search "a phrase from your document" --space "Your space"` runs one command and returns to your shell. Your stored login remains available for the next command.
 - **`deposium` opens the menu in a terminal (CLI 1.7.2+).** `deposium interactive` and `deposium i` remain supported. Without a terminal, the bare command prints help.
-- `deposium chat --space YOUR_SPACE_ID` starts a continuous conversation. In CLI 1.6.0+, enter `/` then press Enter for the chat command menu. Chat history lasts only for the current process; closing chat does not log you out.
+- `deposium chat --space "Your space"` starts a continuous conversation. In CLI 1.6.0+, enter `/` then press Enter for the chat command menu. Chat history lasts only for the current process; closing chat does not log you out.
 
 See the [interactive terminal guide](docs/guides/interactive.md) and the
 [qualification record](docs/guides/qualification.md) for version requirements and tested boundaries.

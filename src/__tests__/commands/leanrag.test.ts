@@ -16,7 +16,9 @@ vi.mock('../../utils/auth', () => ({
 }));
 
 vi.mock('../../utils/config', () => ({
-  getConfig: vi.fn().mockReturnValue({ defaultTenant: 't1', defaultSpace: 's1' }),
+  getConfig: vi
+    .fn()
+    .mockReturnValue({ defaultTenant: 't1', defaultSpace: '11111111-1111-4111-8111-111111111111' }),
   getBaseUrl: vi.fn().mockReturnValue('http://localhost:3003'),
   isInsecureMode: vi.fn().mockReturnValue(false),
 }));
@@ -56,7 +58,7 @@ describe('leanrag command', () => {
       expect.objectContaining({
         query: 'machine learning',
         tenant_id: 't1',
-        space_id: 's1',
+        space_id: '11111111-1111-4111-8111-111111111111',
       }),
       expect.any(Object)
     );

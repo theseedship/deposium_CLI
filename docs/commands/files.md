@@ -20,14 +20,14 @@ List documents accessible to your API key.
 
 ```bash
 deposium files list                                    # your own uploads
-deposium files list --space <space-id>                 # filter by space
+deposium files list --space Contracts                  # filter by space
 deposium files list --limit 20 --offset 40 --silent    # paginated
 deposium files ls --format json --silent | jq '.[].id' # pipe IDs
 ```
 
 **Options:**
 
-- `-s, --space <id>` — Filter by space UUID
+- `-s, --space <id>` — Space ID or name
 - `--limit <number>` — Page size (server default 50)
 - `--offset <number>` — Pagination offset (default 0)
 - `-f, --format <type>` — `json`, `table` (default), `markdown`
@@ -120,8 +120,8 @@ list is `[]`. Authentication failures go to stderr and exit with code 1 without
 prompting for credentials; run `deposium auth login` separately.
 
 Without `--space`, `files list` lists your own uploads. To inspect documents
-available through a space, including references to existing files, pass its UUID
-explicitly. This is not a combined inventory of all accessible spaces.
+available through a space, including references to existing files, pass its name or
+ID explicitly. This is not a combined inventory of all accessible spaces.
 
 ## See also
 

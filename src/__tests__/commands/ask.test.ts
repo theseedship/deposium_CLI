@@ -1,0 +1,96 @@
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import type { ChatStreamOptions } from '../../client/types';
+
+const { chatStream, init, approve } = vi.hoisted(() => {
+  const chatStream = vi.fn();
+  return {
+    chatStream,
+    init: vi.fn().mockResolvedValue({ client: { chatStream }, config: {} }),
+    approve: vi.fn().mockResolvedValue(undefined),
+  };
+});
+vi.mock('../../utils/command-helpers', async (original) => ({
+  ...(await original<typeof import('../../utils/command-helpers')>()),
+  initializeCommand: init,
+}));
+vi.mock('../../utils/auth', () => ({ approveStoredKeyFor: approve }));
+vi.mock('../../utils/config', async (original) => ({
+  ...(await original<typeof import('../../utils/config')>()),
+  getEdgeUrl: () => 'https://edge.example.test',
+}));
+import { askCommand, askQuestion } from '../../commands/ask';
+
+const SPACE = '11111111-1111-4111-8111-111111111111';
+/** Play the given events of the stream. */
+const stream = (play: (on: ChatStreamOptions) => void) =>
+  chatStream.mockImplementation(async (_url, _question, on) => play(on));
+const ask = () => askQuestion({ chatStream }, 'https://edge.example.test', 'Why?', SPACE);
+
+beforeEach(() => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  chatStream.mockReset();
+  approve.mockClear();
+});
+
+test('JSON output is one object with the answer, its sources and the space', async () => {
+  const citation = { id: 1, title: 'guide.pdf' };
+  stream((on) => {
+    on.onToken?.('Because ');
+    on.onToken?.('it rains.');
+    on.onCitation?.(citation as never);
+    on.onDone?.({} as never);
+  });
+  const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+  await askCommand.parseAsync(['node', 'test', 'Why?', '--space', SPACE, '--format', 'json']);
+  expect(JSON.parse(log.mock.calls.flat().join('\n'))).toEqual({
+    answer: 'Because it rains.',
+    sources: [citation],
+    space_id: SPACE,
+  });
+  expect(init).toHaveBeenCalledWith({ machineReadable: true });
+  // The key is only sent to the chat gateway once that server is approved.
+  expect(approve).toHaveBeenCalledWith('https://edge.example.test', { machineReadable: true });
+  expect(chatStream.mock.calls[0][2]).toMatchObject({ spaceIds: [SPACE] });
+});
+
+test('a corrected answer replaces the streamed text', async () => {
+  stream((on) => {
+    on.onToken?.('Draft');
+    on.onAnswerReplace?.({ final_answer: 'Final' } as never);
+    on.onDone?.({} as never);
+  });
+  expect((await ask()).answer).toBe('Final');
+});
+
+test.each<{ name: string; play: (on: ChatStreamOptions) => void; message: string }>([
+  { name: 'a stream cut before the end', play: (on) => on.onToken?.('Half'), message: 'finish' },
+  { name: 'an empty answer', play: (on) => on.onDone?.({} as never), message: 'finish' },
+  {
+    name: 'a server error after some text',
+    play: (on) => {
+      on.onToken?.('Half');
+      on.onError?.({ message: 'model unavailable' } as never);
+      on.onDone?.({} as never);
+    },
+    message: 'model unavailable',
+  },
+  {
+    name: 'a blocked answer',
+    play: (on) => {
+      on.onAnswerBlocked?.({ reason: 'policy' } as never);
+      on.onDone?.({} as never);
+    },
+    message: 'Answer blocked: policy',
+  },
+  {
+    name: 'a question the server asks back',
+    play: (on) => on.onChatPrompt?.({} as never),
+    message: 'needs a choice',
+  },
+])('$name is an error, never an answer', async ({ play, message }) => {
+  stream(play);
+  await expect(ask()).rejects.toThrow(message);
+});

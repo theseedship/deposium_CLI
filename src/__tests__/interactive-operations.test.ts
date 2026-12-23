@@ -6,8 +6,10 @@ import {
   interactiveScope,
   MAIN_OPERATIONS,
   prepareCompoundHistory,
+  startInteractive,
 } from '../interactive';
 import { ChatHistory } from '../utils/chat-history';
+import * as helpers from '../utils/command-helpers';
 import { resolveTenantSpace, runMcpTool } from '../utils/command-helpers';
 vi.mock('inquirer', () => ({ default: { prompt: vi.fn() } }));
 afterEach(() => {
@@ -38,6 +40,34 @@ describe('public interactive operations', () => {
         choices: [expect.objectContaining({ name: 'Garden', value: 'space-a' })],
       }),
     ]);
+  });
+  test('the menu reads documents with the same tools as the commands', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const text = JSON.stringify({
+      total_documents: 46,
+      diagnostic: { physical_documents: 13 },
+    });
+    const callTool = vi.fn().mockResolvedValue({ content: [{ type: 'text', text }] });
+    const listSpaces = vi.fn().mockResolvedValue([{ id: 'space-a', name: 'Garden' }]);
+    const client = { callTool, listSpaces } as unknown as MCPClient;
+    vi.spyOn(helpers, 'initializeCommand').mockResolvedValue({ client, config: {} } as never);
+    for (const answer of [
+      { command: 'corpus' },
+      { space: 'space-a' },
+      { command: 'search' },
+      { space: 'space-a' },
+      { value: 'budget' },
+      { command: 'exit' },
+    ])
+      vi.mocked(inquirer.prompt).mockResolvedValueOnce(answer);
+    await startInteractive();
+    expect(callTool.mock.calls.map(([tool, args]) => [tool, args.spaces])).toEqual([
+      ['deposium_analyze', ['space-a']],
+      ['deposium_search', ['space-a']],
+    ]);
+    const table = log.mock.calls.flat().find((line) => String(line).includes('Documents'));
+    expect(table).toContain('13');
+    expect(table).not.toContain('46');
   });
   test('a failed catalogue does not select default or broaden scope', async () => {
     const client = { listSpaces: vi.fn().mockRejectedValue(new Error('offline')) };

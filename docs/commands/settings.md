@@ -41,7 +41,7 @@ prompt keyboard hints remain English; this release does not translate server dat
 
 ```bash
 deposium settings space
-deposium settings space YOUR_SPACE_ID --json
+deposium settings space Contracts --json
 deposium settings space --clear
 ```
 

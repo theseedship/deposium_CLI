@@ -6,9 +6,10 @@ import { MCPClient } from './client/mcp-client';
 import { formatOutput } from './utils/formatter';
 import { ChatHistory } from './utils/chat-history';
 import { startChat } from './chat';
-import { initializeCommand, getErrorMessage } from './utils/command-helpers';
+import { initializeCommand, getErrorMessage, warnIfPartial } from './utils/command-helpers';
 import { selectChatScope } from './utils/chat-scope';
 import { mcpErrorMessage } from './utils/mcp-content';
+import { corpusCounts, corpusStatsRequest, searchRequest } from './utils/document-tools';
 import { runCompoundAnalysis } from './utils/compound-analysis';
 import type { DeposiumConfig } from './utils/config';
 import { openSettings } from './utils/settings';
@@ -20,7 +21,7 @@ import { createWelcomeBanner } from './utils/branding';
 export const MAIN_OPERATIONS = [
   { name: 'Chat — ask questions about documents in one space', value: 'chat', icon: '💬' },
   { name: 'Search — find passages in one space', value: 'search', icon: '🔎' },
-  { name: 'Corpus statistics — document, page and graph counts', value: 'corpus', icon: '📊' },
+  { name: 'Corpus statistics — documents and indexing state', value: 'corpus', icon: '📊' },
   { name: 'Health — check the connected service', value: 'health', icon: '🩺' },
   { name: 'Tools — reference for MCP clients and API integrations', value: 'tools', icon: '🧰' },
   { name: 'Settings — language and default space', value: 'settings', icon: '⚙️' },
@@ -61,16 +62,15 @@ async function input(message: string): Promise<string> {
   return answer.value;
 }
 
-async function showTool(
-  client: MCPClient,
-  tool: string,
-  args: Record<string, unknown>,
-  format = 'table'
-) {
+async function readTool(client: MCPClient, tool: string, args: Record<string, unknown>) {
   const result = await client.callTool(tool, args, { spinner: true });
   if (result.isError) throw new Error(mcpErrorMessage(result.content));
-  formatOutput(result.content, format);
+  warnIfPartial(result.content);
   return result.content;
+}
+
+async function showTool(client: MCPClient, tool: string, args: Record<string, unknown>) {
+  formatOutput(await readTool(client, tool, args));
 }
 
 /** Keep only successful exchanges and send previous conversation as optional text. */
@@ -217,16 +217,15 @@ export async function startInteractive(): Promise<void> {
       const { client, config } = await initializeCommand();
       if (command === 'search') {
         const scope = await interactiveScope(client, config);
-        await showTool(client, 'search_hub', {
-          ...scope,
-          query_text: await input(tr('Search for:')),
-        });
+        const query = await input(tr('Search for:'));
+        await showTool(client, ...searchRequest(query, scope.space_id));
       } else if (command === 'corpus') {
         const scope = await interactiveScope(client, config);
         console.log(
           tr('Counts for the selected space; missing metrics are not assumed to be zero.')
         );
-        await showTool(client, 'corpus_stats', scope);
+        const content = await readTool(client, ...corpusStatsRequest(scope.space_id));
+        formatOutput(corpusCounts(content));
       } else if (command === 'health') {
         // A returned HTTP response is not evidence that every service is healthy.
         formatOutput(await client.health(), 'table');

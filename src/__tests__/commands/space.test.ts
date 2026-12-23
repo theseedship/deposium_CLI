@@ -134,6 +134,17 @@ describe('space command', () => {
       expect(exitSpy).toHaveBeenCalledWith(1);
     });
 
+    it('accepts a name and shows only the filled fields people read', async () => {
+      const space = { ...SAMPLE_SPACES[1], fileCount: 5, userRole: 'owner', sharedWith: [] };
+      mockListSpaces.mockResolvedValue([SAMPLE_SPACES[0], space]);
+      await spaceCommand.parseAsync(['node', 'test', 'show', 'all AVAILABLE', '--format', 'table']);
+      const logs = consoleLogSpy.mock.calls.flat().map(String).join('\n');
+      expect(logs).toContain(space.id);
+      expect(logs).toContain('owner');
+      expect(logs).not.toContain('sharedWith');
+      expect(logs).not.toContain('null');
+    });
+
     it('aliased as `info`', async () => {
       mockListSpaces.mockResolvedValue(SAMPLE_SPACES);
       await spaceCommand.parseAsync([

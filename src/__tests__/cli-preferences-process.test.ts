@@ -89,8 +89,8 @@ test('bad language and conflicting space input fail before authentication withou
     expect(result.stderr).not.toContain('auth login');
   }
   const scopeError = cli(['settings', 'space', '--json']);
-  expect(scopeError.stderr).toContain('deposium settings space <id>');
-  expect(scopeError.stderr).not.toContain('--space <id>');
+  expect(scopeError.stderr).toContain('deposium settings space <name or ID>');
+  expect(scopeError.stderr).not.toContain('--space <');
   expect(json(['settings', 'show', '--json']).saved_language).toBe('en');
 });
 test('French command help translates metadata without translating flags, enum values or command names', () => {
@@ -99,7 +99,7 @@ test('French command help translates metadata without translating flags, enum va
   expect(result.stdout).toContain('Utilisation : deposium search');
   expect(result.stdout).toContain('--format <type>');
   expect(result.stdout).toContain('json|table|markdown');
-  expect(result.stdout).toContain('Rechercher des documents');
+  expect(result.stdout).toContain("Rechercher dans les documents d'un espace");
   expect(result.stdout).toContain('Options globales :');
 });
 

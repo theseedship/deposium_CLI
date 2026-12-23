@@ -11,9 +11,11 @@ const excerpt = (value: string, limit: number) =>
 
 /** Render the observed search_hub business contract, without its duplicate document bodies or UI resource. */
 export function printSearchResult(value: unknown): boolean {
-  if (!record(value) || !Array.isArray(value.blocks) || !Array.isArray(value.documents))
-    return false;
-  const rows = value.blocks.length ? value.blocks : value.documents;
+  if (!record(value) || !Array.isArray(value.documents)) return false;
+  // `search_hub` adds blocks; `deposium_search` answers documents and the space it read.
+  const blocks = Array.isArray(value.blocks) ? value.blocks : undefined;
+  if (!blocks && typeof value.returned_count !== 'number') return false;
+  const rows = blocks?.length ? blocks : value.documents;
   console.log(chalk.bold(tr('\nSearch returned {0} passage(s).', rows.length)));
   if (!rows.length) {
     console.log(tr('No matching passage. Try another term or choose another space.'));

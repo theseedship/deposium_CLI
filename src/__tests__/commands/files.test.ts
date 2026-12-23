@@ -118,9 +118,16 @@ describe('files command', () => {
         items: [],
         pagination: { total: 0, limit: 50, offset: 0, has_more: false },
       });
-      await filesCommand.parseAsync(['node', 'test', 'list', '--space', 'space-uuid', '--silent']);
+      await filesCommand.parseAsync([
+        'node',
+        'test',
+        'list',
+        '--space',
+        '11111111-1111-4111-8111-111111111111',
+        '--silent',
+      ]);
       expect(mockListDocuments).toHaveBeenCalledWith(
-        expect.objectContaining({ spaceId: 'space-uuid' })
+        expect.objectContaining({ spaceId: '11111111-1111-4111-8111-111111111111' })
       );
     });
 

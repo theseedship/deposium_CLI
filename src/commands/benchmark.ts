@@ -5,7 +5,7 @@ import {
   initializeCommand,
   withErrorHandling,
   getErrorMessage,
-  resolveTenantSpace,
+  resolveSpace,
   runMcpTool,
 } from '../utils/command-helpers';
 import { parseIntOrThrow } from '../utils/parsers';
@@ -193,7 +193,7 @@ benchmarkCommand
   .command('corpus')
   .description('Evaluate a Deposium corpus for search/retrieval quality')
   .option('-t, --tenant <id>', 'Tenant ID')
-  .option('-s, --space <id>', 'Space ID')
+  .option('-s, --space <id>', 'Space ID or name')
   .option('-q, --queries <json>', 'Query-document pairs JSON file or inline JSON')
   .option('-p, --provider <name>', 'LLM provider', 'groq')
   .option('-m, --model <name>', 'Model name', 'llama-3.1-8b-instant')
@@ -203,7 +203,7 @@ benchmarkCommand
   .action(
     withErrorHandling(async (options) => {
       const { config, client } = await initializeCommand();
-      const { tenantId, spaceId } = resolveTenantSpace(options, config);
+      const { tenantId, spaceId } = await resolveSpace(client, options, config);
 
       if (!options.silent) {
         console.log(chalk.bold('\n🔬 Evaluating Corpus Quality\n'));

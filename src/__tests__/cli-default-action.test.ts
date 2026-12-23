@@ -63,6 +63,31 @@ test.each(['--help', '--version'])('%s remains offline and does not open the men
   expect(menu).not.toHaveBeenCalled();
 });
 
+test.each([
+  {
+    args: ['serch', 'x', '--space', 'y'],
+    message: "unknown command 'serch'\n(Did you mean search?)",
+  },
+  { args: ['--spase'], message: "unknown option '--spase'" },
+])('$args is named in the error', async ({ args, message }) => {
+  const { program } = setup();
+  const errors: string[] = [];
+  program.configureOutput({ writeErr: (value) => errors.push(value) });
+  program.addCommand(new Command('search').argument('<query>'));
+  await expect(program.parseAsync(['node', 'cli', ...args])).rejects.toMatchObject({ exitCode: 1 });
+  expect(errors.join('')).toContain(message);
+});
+
+test('help <command> still works next to the default action', async () => {
+  const { program, menu, help } = setup();
+  program.command('health').description('Check the service');
+  await expect(program.parseAsync(['node', 'cli', 'help', 'health'])).rejects.toMatchObject({
+    exitCode: 0,
+  });
+  expect(help.join('')).toContain('Check the service');
+  expect(menu).not.toHaveBeenCalled();
+});
+
 test.each(['unknown-command', '--unknown-option'])(
   '%s fails rather than opening an unrelated menu',
   async (arg) => {

@@ -5,7 +5,7 @@ import {
   commandProgress,
   initializeCommand,
   withErrorHandling,
-  resolveTenantSpace,
+  resolveSpace,
   runMcpTool,
 } from '../utils/command-helpers';
 import { parseIntOrThrow, parseFloatOrThrow } from '../utils/parsers';
@@ -160,7 +160,7 @@ evaluateCommand
   .command('graph')
   .description('Generate graph visualization and quality metrics')
   .option('-t, --tenant <id>', 'Tenant ID')
-  .option('-s, --space <id>', 'Space ID')
+  .option('-s, --space <id>', 'Space ID or name')
   .option('-f, --format <type>', 'Output format (json|table|markdown)', 'table')
   .option('--silent', 'Suppress progress messages')
   .action(
@@ -168,7 +168,7 @@ evaluateCommand
       const { config, client } = await initializeCommand({
         machineReadable: options.format?.toLowerCase() === 'json',
       });
-      const { tenantId, spaceId } = resolveTenantSpace(options, config);
+      const { tenantId, spaceId } = await resolveSpace(client, options, config);
 
       if (commandProgress(options))
         console.log(chalk.bold('\n🕸️  Generating graph visualization...\n'));

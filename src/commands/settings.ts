@@ -50,7 +50,7 @@ export const settingsCommand: Command = new Command('settings')
   .addCommand(
     new Command('space')
       .description('Save an authorized default space or clear the saved preference')
-      .argument('[id]', 'An accessible space ID; omit to choose by name in a terminal')
+      .argument('[id]', 'Space ID or name; omit to choose in a terminal')
       .option('--clear', 'Clear the saved space without changing environment overrides')
       .option('--json', 'Show effective settings as JSON without prompts')
       .action(
@@ -62,7 +62,7 @@ export const settingsCommand: Command = new Command('settings')
             else {
               const interactive = !json && Boolean(process.stdin.isTTY && process.stdout.isTTY);
               if (!id && !interactive)
-                throw new Error(tr('Choose a space with deposium settings space <id>.'));
+                throw new Error(tr('Choose a space with deposium settings space <name or ID>.'));
               const { client } = await initializeCommand({ machineReadable: !interactive });
               await saveDefaultSpace(client, id, interactive);
             }

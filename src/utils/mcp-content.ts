@@ -95,7 +95,49 @@ export function decodeMcpContent(input: unknown): DecodedMcpContent {
     else output.values.push(value);
   }
   visit(input, 0);
+  output.values = output.values.filter((value) => !isCallSummary(value));
   return output;
+}
+
+/** The server adds this block about the call itself after the data. It is not a result. */
+function isCallSummary(value: unknown): boolean {
+  return record(value) && Object.keys(value).join() === '_deposium_meta';
+}
+
+/** The server found only a part of what was asked, for example because one source failed. */
+export function isPartialAnswer(content: unknown): boolean {
+  if (!Array.isArray(content)) return false;
+  return content.some((block) => {
+    if (!record(block) || typeof block.text !== 'string') return false;
+    if (!block.text.includes('_deposium_meta')) return false;
+    try {
+      const parsed: unknown = JSON.parse(block.text);
+      return (
+        isCallSummary(parsed) &&
+        (parsed as { _deposium_meta?: { partial?: unknown } })._deposium_meta?.partial === true
+      );
+    } catch {
+      return false;
+    }
+  });
+}
+
+/**
+ * The data a tool answered, for JSON output: the structured value when there is one, else
+ * its text. Several structured values stay a list. Content with neither (a lone resource,
+ * a reported error) is returned as received, since hiding it would look like no answer.
+ */
+export function toolAnswer(content: unknown): unknown {
+  let values: unknown[];
+  try {
+    values = decodeMcpContent(content).values;
+  } catch {
+    return content;
+  }
+  const structured = values.filter((value) => value !== null && typeof value === 'object');
+  if (structured.length > 0) return structured.length === 1 ? structured[0] : structured;
+  if (values.length === 0) return content;
+  return values.length === 1 ? values[0] : values.join('\n');
 }
 
 /** Return an actionable message without dumping opaque response objects or stack traces. */
