@@ -82,7 +82,7 @@ Keys accepted by `deposium config set` (kebab-case on input, stored internally a
 
 > **Note:** `mcp-url` is a deprecated alias for `deposium-url` — still accepted for backwards compatibility.
 >
-> Chat uses the app URL, unless `DEPOSIUM_EDGE_URL` names your own Edge gateway. This setting is configurable **only via environment variable**, not via `deposium config set`. The former public gateway `https://edge.deposium.ai` is ignored. Login and API-key validation always use the app URL.
+> Chat uses the app URL, unless `DEPOSIUM_EDGE_URL` names your own Edge gateway. This setting is configurable **only via environment variable**, not via `deposium config set`. The former public gateway `https://edge.deposium.ai` is shut down; the CLI ignores it. Login and API-key validation always use the app URL.
 
 ### Managing Configuration
 
@@ -182,7 +182,7 @@ deposium search "query" --tenant other-tenant --space other-space
 
 ### Older CLI versions and local development
 
-CLI versions through `1.5.1` predate the SaaS URL defaults. If you must use an older version against SaaS, set `DEPOSIUM_URL=https://app.deposium.ai` and `DEPOSIUM_EDGE_URL=https://edge.deposium.ai` explicitly. For local development, set `DEPOSIUM_URL=http://localhost:3003` instead, and `DEPOSIUM_EDGE_URL=http://localhost:9000` for their chat. Version `1.5.2` or newer needs neither override for SaaS.
+CLI versions through `1.5.1` predate the SaaS URL defaults. If you must use an older version against SaaS, set `DEPOSIUM_URL=https://app.deposium.ai` explicitly. `chat` and `ask` need version `3.2.0` or newer with SaaS: older versions call a gateway that is shut down. For local development, set `DEPOSIUM_URL=http://localhost:3003` instead, and `DEPOSIUM_EDGE_URL=http://localhost:9000` for their chat. Version `1.5.2` or newer needs no override for SaaS.
 
 The CLI's app URL is not the standalone MCP integration URL. Keep `DEPOSIUM_URL` pointed at the app API, even when a separate MCP client uses an MCP endpoint.
 

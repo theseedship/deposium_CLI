@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- The gateway `edge.deposium.ai` is shut down. `chat` and `ask` need 3.2.0 or newer with the Deposium app.
+- A key you save is no longer allowed to go to that address.
+
 ## 3.2.0 — Chat and ask through the Deposium app
 
 ### Changed

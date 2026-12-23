@@ -38,11 +38,11 @@ afterEach(() => {
 });
 
 describe('stored API key binding', () => {
-  test('a SaaS key covers the app, its gateway and its MCP server, and nothing else', async () => {
+  test('a SaaS key covers the app and its MCP server, and nothing else', async () => {
     const { config, auth } = await load();
     config.setApiKey('dep_live_binding_test');
     await expect(auth.approveStoredKeyFor('https://app.deposium.ai')).resolves.toBeUndefined();
-    await expect(auth.approveStoredKeyFor('https://edge.deposium.ai')).resolves.toBeUndefined();
+    await expect(auth.approveStoredKeyFor('https://edge.deposium.ai')).rejects.toThrow('not sent');
     await expect(auth.approveStoredKeyFor('https://mcp.deposium.ai/mcp')).resolves.toBeUndefined();
     await expect(auth.approveStoredKeyFor('http://mcp.deposium.ai/mcp')).rejects.toThrow(
       'not sent'
@@ -50,6 +50,23 @@ describe('stored API key binding', () => {
     await expect(auth.approveStoredKeyFor('https://evil.example')).rejects.toThrow('evil.example');
     await expect(auth.approveStoredKeyFor('http://box.local')).rejects.toThrow('not sent');
     await expect(auth.approveStoredKeyFor('http://localhost:3003')).resolves.toBeUndefined();
+  });
+
+  test('the former public gateway is not bound, even when an old setting names it', async () => {
+    vi.stubEnv('DEPOSIUM_EDGE_URL', 'https://edge.deposium.ai/');
+    const { config } = await load();
+    config.setApiKey('dep_live_binding_test');
+    expect(config.getApiKeyOrigins()).toEqual(['https://app.deposium.ai']);
+  });
+
+  test('a configured Edge gateway is bound with the app', async () => {
+    vi.stubEnv('DEPOSIUM_EDGE_URL', 'https://edge.corp.example/chat');
+    const { config } = await load();
+    config.setApiKey('dep_live_binding_test');
+    expect(config.getApiKeyOrigins()).toEqual([
+      'https://app.deposium.ai',
+      'https://edge.corp.example',
+    ]);
   });
 
   test('a self-hosted key does not extend to the SaaS gateway or MCP server', async () => {
@@ -115,10 +132,7 @@ describe('stored API key binding', () => {
     fs.writeFileSync(path.join(dir, 'config.json'), '{"apiKey":"dep_live_migrated"}');
     const { config } = await load();
     expect(config.getApiKey()).toBe('dep_live_migrated');
-    expect(config.getApiKeyOrigins()).toEqual([
-      'https://app.deposium.ai',
-      'https://edge.deposium.ai',
-    ]);
+    expect(config.getApiKeyOrigins()).toEqual(['https://app.deposium.ai']);
     const backup = path.join(dir, 'config.json.plaintext.bak');
     expect(fs.existsSync(backup)).toBe(false);
     fs.writeFileSync(backup, '{"apiKey":"left by an older version"}');

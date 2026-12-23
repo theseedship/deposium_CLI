@@ -92,6 +92,7 @@ export function enforceUrlSecurity(url: string, options: { insecure?: boolean } 
 
 const CONFIG_DIR = path.join(os.homedir(), '.deposium');
 const DEFAULT_DEPOSIUM_URL = 'https://app.deposium.ai';
+/** Former public chat gateway, shut down on 2026-12-23. An old setting may still name it. */
 const DEFAULT_EDGE_URL = 'https://edge.deposium.ai';
 const DEFAULT_MCP_SERVER_URL = 'https://mcp.deposium.ai/mcp';
 
@@ -353,9 +354,8 @@ export interface ChatServer {
 /**
  * Pick the server that answers chat, without checks or output.
  *
- * Priority: edgeUrl > mcpDirectUrl (deprecated) > the Deposium app. The public
- * SaaS gateway counts as not set: the app replaces it, and only the app can
- * receive the answer to a question asked by the assistant.
+ * Priority: edgeUrl > mcpDirectUrl (deprecated) > the Deposium app. The former
+ * public gateway counts as not set: the app replaces it.
  */
 export function resolveChatServer(cfg: DeposiumConfig): ChatServer {
   const gateway = cfg.edgeUrl ?? cfg.mcpDirectUrl;
@@ -453,17 +453,15 @@ function originOf(url: string): string | undefined {
 
 /**
  * Servers a key belongs to when it is saved: the configured app URL, plus the
- * Edge gateway when it was configured explicitly or when both are the SaaS
- * defaults. A self-hosted URL never brings the SaaS gateway along.
+ * Edge gateway when one is configured. The former public gateway never counts.
  */
 function configuredOrigins(): string[] {
   const cfg = getConfig();
   const base = originOf(cfg.deposiumUrl ?? cfg.mcpUrl ?? DEFAULT_DEPOSIUM_URL);
-  const edge =
-    cfg.edgeUrl ??
-    cfg.mcpDirectUrl ??
-    (base === DEFAULT_DEPOSIUM_URL ? DEFAULT_EDGE_URL : undefined);
-  const origins = [base, edge && originOf(edge)].filter((o): o is string => Boolean(o));
+  const edge = cfg.edgeUrl ?? cfg.mcpDirectUrl;
+  const origins = [base, edge && originOf(edge)].filter(
+    (o): o is string => Boolean(o) && o !== DEFAULT_EDGE_URL
+  );
   return [...new Set(origins)];
 }
 
