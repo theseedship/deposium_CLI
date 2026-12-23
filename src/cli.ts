@@ -133,7 +133,6 @@ program.addCommand(intelligenceCommand);
 program.addCommand(compoundCommand);
 program.addCommand(mermaidCommand);
 program.addCommand(evaluateCommand);
-program.addCommand(benchmarkCommand);
 program.addCommand(dspyCommand);
 program.addCommand(queryHistoryCommand);
 program.addCommand(validateCommand);
@@ -142,6 +141,7 @@ program.addCommand(temporalAssertionCommand);
 // Still callable, but the server reserves or disables them, or answers a page that
 // only an MCP app host can display.
 program.addCommand(leanragCommand, { hidden: true });
+program.addCommand(benchmarkCommand, { hidden: true });
 program.addCommand(uiCommand, { hidden: true });
 program.addCommand(logsCommand, { hidden: true });
 program.addCommand(duckdbCommand, { hidden: true });

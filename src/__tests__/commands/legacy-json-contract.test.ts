@@ -15,7 +15,9 @@ vi.mock('../../utils/command-helpers', async (original) => ({
   ...(await original<typeof import('../../utils/command-helpers')>()),
   initializeCommand: init,
 }));
+import { benchmarkCommand } from '../../commands/benchmark';
 import { corpusCommand } from '../../commands/corpus';
+import { graphCommand } from '../../commands/graph';
 import { intelligenceCommand } from '../../commands/intelligence';
 import { dspyCommand } from '../../commands/dspy';
 import { leanragCommand } from '../../commands/leanrag';
@@ -39,11 +41,16 @@ function resetOptions(command: Command): void {
 const cases: Array<[Command, string[]]> = [
   [corpusCommand, ['stats']],
   [corpusCommand, ['evaluate']],
-  [corpusCommand, ['improve', '--type', 'add_missing_topics', '--evaluation-results', '{}']],
-  [corpusCommand, ['eval-snapshot']],
   [corpusCommand, ['monitor']],
-  [corpusCommand, ['freshness']],
-  [corpusCommand, ['drift']],
+  [graphCommand, ['search', 'fixture']],
+  [graphCommand, ['neighbors', 'fixture']],
+  [graphCommand, ['path', 'a', 'b']],
+  [graphCommand, ['chain', 'fixture']],
+  [graphCommand, ['rank']],
+  [graphCommand, ['components']],
+  [benchmarkCommand, ['list']],
+  [benchmarkCommand, ['run', '--category', 'search']],
+  [benchmarkCommand, ['corpus', '--queries', '[]']],
   [intelligenceCommand, ['analyze', 'fixture']],
   [intelligenceCommand, ['suggest', 'fixture']],
   [intelligenceCommand, ['summarize', '[]']],
@@ -93,17 +100,23 @@ test.each(
     resetOptions(command);
     const output = vi.spyOn(console, 'log').mockImplementation(() => {});
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const answer = { fixture: true, diagnostic: { physical_documents: 3 } };
+    const answer = {
+      fixture: true,
+      diagnostic: { physical_documents: 3 },
+      evaluation: { overall_quality: 'good' },
+    };
     const content = [{ type: 'text', text: JSON.stringify(answer) }];
     client.callTool.mockResolvedValue({ content, isError: false });
     await command.parseAsync(['node', 'test', ...args, '--format', 'json']);
     expect(error).not.toHaveBeenCalled();
     expect(JSON.parse(output.mock.calls.flat().join('\n'))).toEqual(
-      args[0] === 'stats' && command === corpusCommand
+      command === corpusCommand && args[0] === 'stats'
         ? expect.objectContaining({ total_documents: 3 })
-        : command === uiCommand
-          ? content // The resource is the result: it keeps its envelope.
-          : answer
+        : command === corpusCommand && args[0] === 'evaluate'
+          ? answer.evaluation
+          : command === uiCommand
+            ? content // The resource is the result: it keeps its envelope.
+            : answer
     );
     expect(init).toHaveBeenCalledWith({ machineReadable: true });
     expect(client.callTool).toHaveBeenCalledWith(expect.any(String), expect.any(Object), {
@@ -111,6 +124,14 @@ test.each(
     });
   }
 );
+
+test('benchmark compare returns only the results as JSON', async () => {
+  const output = vi.spyOn(console, 'log').mockImplementation(() => {});
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  client.callTool.mockRejectedValue(new Error('model unavailable'));
+  await benchmarkCommand.parseAsync(['node', 'test', 'compare', '--format', 'json']);
+  expect(JSON.parse(output.mock.calls.flat().join('\n'))).toEqual([]);
+});
 
 test('clearing logs without confirmation fails before authentication or backend execution', async () => {
   resetOptions(logsCommand);

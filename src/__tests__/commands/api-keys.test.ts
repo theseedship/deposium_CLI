@@ -90,6 +90,16 @@ describe('api-keys command', () => {
       expect(mockListApiKeys).toHaveBeenCalled();
     });
 
+    it.each([[SAMPLE_KEYS], [[]]])('prints only JSON when asked: %#', async (keys) => {
+      mockListApiKeys.mockResolvedValue(keys);
+      await apiKeysCommand.parseAsync(['node', 'test', 'list', '--format', 'json']);
+      const stdout = consoleLogSpy.mock.calls.flat().map(String).join('\n');
+      expect(JSON.parse(stdout)).toEqual(JSON.parse(JSON.stringify(keys)));
+      apiKeysCommand.commands
+        .find((command) => command.name() === 'list')
+        ?.setOptionValue('format', 'table');
+    });
+
     it('shows hint when none exist', async () => {
       mockListApiKeys.mockResolvedValue([]);
       await apiKeysCommand.parseAsync(['node', 'test', 'list']);

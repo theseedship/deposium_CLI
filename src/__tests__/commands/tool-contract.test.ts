@@ -41,7 +41,6 @@ vi.mock('../../utils/config', () => ({
 import { evaluateCommand } from '../../commands/evaluate';
 import { corpusCommand } from '../../commands/corpus';
 import { searchCommand } from '../../commands/search';
-import { graphCommand } from '../../commands/graph';
 import { leanragCommand } from '../../commands/leanrag';
 import { mermaidCommand } from '../../commands/mermaid';
 import { queryHistoryCommand } from '../../commands/query-history';
@@ -153,25 +152,6 @@ describe('MCP tool contract — outbound payloads', () => {
   // corpus
   // ==========================================================================
 
-  it('corpus evaluate — metrics is an array, not singular (corpusEvaluateSchema)', async () => {
-    await corpusCommand.parseAsync(['node', 'test', 'evaluate', '--metric', 'faithfulness']);
-    expectExactPayload('corpus_evaluate', {
-      tenant_id: 't1',
-      space_id: '11111111-1111-4111-8111-111111111111',
-      metrics: ['faithfulness'],
-    });
-  });
-
-  it('corpus improve — improvement_type required, no `focus` (corpusImproveSchema)', async () => {
-    await corpusCommand.parseAsync(['node', 'test', 'improve', '--type', 'add_missing_topics']);
-    expectExactPayload('corpus_improve', {
-      tenant_id: 't1',
-      space_id: '11111111-1111-4111-8111-111111111111',
-      improvement_type: 'add_missing_topics',
-      evaluation_results: {},
-    });
-  });
-
   it('corpus monitor — action required, key is alert_threshold (corpusMonitorSchema)', async () => {
     await corpusCommand.parseAsync([
       'node',
@@ -188,31 +168,6 @@ describe('MCP tool contract — outbound payloads', () => {
       action: 'start',
       alert_threshold: 0.6,
     });
-  });
-
-  it('corpus drift — sends baseline_date + sensitivity (corpusDriftSchema)', async () => {
-    await corpusCommand.parseAsync([
-      'node',
-      'test',
-      'drift',
-      '--time-window',
-      '30',
-      '--sensitivity',
-      'high',
-    ]);
-    expect(mockCallTool).toHaveBeenCalledTimes(1);
-    const [tool, payload] = mockCallTool.mock.calls[0];
-    expect(tool).toBe('corpus_drift');
-    const p = payload as Record<string, unknown>;
-    expect(p.tenant_id).toBe('t1');
-    expect(p.space_id).toBe('11111111-1111-4111-8111-111111111111');
-    expect(p.sensitivity).toBe('high');
-    // baseline_date is derived from `now` and thus non-deterministic to
-    // the millisecond — assert shape + rough range instead.
-    expect(typeof p.baseline_date).toBe('string');
-    expect(p.baseline_date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-    // No stray `time_window_days` key.
-    expect(p).not.toHaveProperty('time_window_days');
   });
 
   // ==========================================================================
@@ -250,12 +205,6 @@ describe('MCP tool contract — tools realigned in 1.10.0', () => {
 
   it.each([
     [
-      graphCommand,
-      'analyze n1 --type importance',
-      'graph_analyze',
-      { ...scope, node_id: 'n1', analysis_type: 'importance' },
-    ],
-    [
       leanragCommand,
       'retrieve q -k 5',
       'leanrag_retrieve',
@@ -275,18 +224,6 @@ describe('MCP tool contract — tools realigned in 1.10.0', () => {
       { diagram_type: 'er', data: {}, options: { title: 'T' } },
     ],
     [mermaidCommand, 'query login -k 5', 'mermaid_query', { ...scope, pattern: 'login', limit: 5 }],
-    [
-      corpusCommand,
-      'eval-snapshot --interval 60',
-      'corpus_realtime_eval',
-      { ...scope, evaluation_interval: 60 },
-    ],
-    [
-      corpusCommand,
-      'freshness --no-check-sources',
-      'corpus_freshness',
-      { ...scope, check_sources: false },
-    ],
     [evaluateCommand, 'graph', 'evaluate_graph', scope],
     [
       evaluateCommand,

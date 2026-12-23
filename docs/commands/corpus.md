@@ -1,123 +1,60 @@
 # Corpus Command
 
-The `corpus` command allows you to inspect, evaluate, and monitor your knowledge base.
+The `corpus` command counts the documents of a space, judges a few extracts and shows when
+its files were added. It works in the spaces shared with you too.
 
 ## Usage
 
 ```bash
-deposium corpus [command] [options]
+deposium corpus <command> [options]
 ```
+
+Every command takes:
+
+- `-s, --space <id>`: Space ID or name.
+- `-f, --format <type>`: `table` (default) or `json`.
 
 ## Subcommands
 
 ### `stats`
 
-Count the documents of a space and check they are indexed. It works in the spaces
-shared with you too.
+Count the documents of a space and check they are indexed.
+
+```bash
+deposium corpus stats --space Garden
+```
 
 JSON fields: `total_documents`, `indexed_documents`, `indexed_passages`,
 `connector_files` and `index_status`. A count the server did not measure is `null`.
 
-```bash
-deposium corpus stats [options]
-```
-
-**Options:**
-
-- `-s, --space <id>`: Space ID or name.
-- `-f, --format <type>`: Output format (`json`, `table`).
-
 ### `evaluate`
 
-Evaluate corpus quality using LLM-as-a-judge metrics.
+Let a model judge a few extracts of a space.
 
 ```bash
-deposium corpus evaluate [options]
+deposium corpus evaluate --space Garden
 ```
 
-**Options:**
-
-- `-t, --tenant <id>`: Tenant ID.
-- `-s, --space <id>`: Space ID.
-- `--metric <name>`: Evaluation metric (`relevance`, `faithfulness`, `answer_relevancy`, `context_recall`, `context_precision`, `diversity`, `coverage`, `freshness`, `currency`). Default: `relevance`.
-- `-f, --format <type>`: Output format.
-
-### `improve`
-
-Get improvement suggestions for corpus quality.
-
-```bash
-deposium corpus improve [options]
-```
-
-**Options:**
-
-- `-t, --tenant <id>`: Tenant ID.
-- `-s, --space <id>`: Space ID.
-- `--type <improvement_type>` (required): Improvement type (`add_missing_topics`, `remove_duplicates`, `enhance_metadata`, `optimize_chunking`, `improve_embeddings`, `update_stale_content`, `diversify_sources`).
-- `--evaluation-results <json>`: Prior `corpus evaluate` output as JSON (chain with `corpus evaluate --format json`).
-- `-f, --format <type>`: Output format.
-
-### `eval-snapshot` (alias: `realtime-eval`)
-
-Snapshot corpus evaluation — a one-shot call (not a recurring stream).
-The `--interval` flag is the **window size in seconds** the server uses
-to compute the snapshot, not a poll interval; the CLI calls once.
-
-```bash
-deposium corpus eval-snapshot [options]
-```
-
-**Options:**
-
-- `-t, --tenant <id>`: Tenant ID.
-- `-s, --space <id>`: Space ID.
-- `--interval <seconds>`: Server-side window size (default: `300`).
-- `-f, --format <type>`: Output format.
-
-### `monitor`
-
-Monitor corpus quality with anomaly detection.
-
-```bash
-deposium corpus monitor [options]
-```
-
-**Options:**
-
-- `-t, --tenant <id>`: Tenant ID.
-- `-s, --space <id>`: Space ID.
-- `--action <action>`: Monitor action (`start`, `stop`, `status`) (default: `status`).
-- `--threshold <number>`: Alert threshold 0-1, maps to backend `alert_threshold` (default: `0.7`).
-- `-f, --format <type>`: Output format.
+The model reads at most five extracts, for one query the server chooses. The table shows
+that query as `judged_for`. A low score can mean that the query fits the space badly, not
+that the documents are poor. In JSON, `evaluation_basis` holds the method and its limits.
 
 ### `freshness`
 
-Check how fresh the corpus is.
+Show when the files of a space were added to Deposium.
 
 ```bash
-deposium corpus freshness [options]
+deposium corpus freshness --space Garden
 ```
 
-**Options:**
+JSON fields: `files`, `oldest_added`, `newest_added`, `median_age_days` and
+`added_last_30_days`. These are the dates the files were added, not the dates their
+content was written.
 
-- `-t, --tenant <id>`: Tenant ID.
-- `-s, --space <id>`: Space ID.
-- `--no-check-sources`: Skip the check of external sources.
-- `-f, --format <type>`: Output format.
+## Removed in 3.0.0
 
-### `drift`
-
-Detect concept drift over time in corpus content.
-
-```bash
-deposium corpus drift [options]
-```
-
-**Options:**
-
-- `-t, --tenant <id>`: Tenant ID.
-- `-s, --space <id>`: Space ID.
-- `--time-window <days>`: Baseline is N days before today (default: `30`).
-- `--sensitivity <level>`: Drift sensitivity (`low`, `medium`, `high`) (default: `medium`).
-- `-f, --format <type>`: Output format.
+| Before                 | Now                                                             |
+| ---------------------- | --------------------------------------------------------------- |
+| `corpus improve`       | `corpus evaluate`, which includes recommendations               |
+| `corpus eval-snapshot` | `corpus stats` or `corpus evaluate`. It only counted RSS feeds  |
+| `corpus drift`         | Nothing. The server returned a fixed score and measured nothing |

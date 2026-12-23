@@ -63,28 +63,78 @@ describe('corpus command', () => {
     expect(corpusCommand.description()).toBeTruthy();
   });
 
-  it('registers all 7 subcommands', () => {
-    const names = corpusCommand.commands.map((c) => c.name());
-    expect(names).toEqual(
-      expect.arrayContaining([
-        'stats',
-        'evaluate',
-        'improve',
-        // M8: renamed from 'realtime-eval' (which was misleading — the call is
-        // a one-shot snapshot, not a poll/stream). 'realtime-eval' kept as
-        // alias for back-compat.
-        'eval-snapshot',
-        'monitor',
-        'freshness',
-        'drift',
-      ])
-    );
+  it('offers only what measures something', () => {
+    const help = corpusCommand.createHelp();
+    expect(help.visibleCommands(corpusCommand).map((command) => command.name())).toEqual([
+      'stats',
+      'evaluate',
+      'freshness',
+      'help',
+    ]);
   });
 
-  it('M8: realtime-eval kept as alias of eval-snapshot', () => {
-    const snapshot = corpusCommand.commands.find((c) => c.name() === 'eval-snapshot');
-    expect(snapshot).toBeDefined();
-    expect(snapshot?.aliases()).toContain('realtime-eval');
+  it.each([
+    ['improve --type remove_duplicates', 'corpus evaluate'],
+    ['eval-snapshot', 'corpus stats'],
+    ['realtime-eval --interval 60', 'corpus stats'],
+    ['drift --time-window 30', 'measured nothing'],
+  ])('%s names what to use and calls no tool', async (args, message) => {
+    await corpusCommand.parseAsync(['node', 'test', ...args.split(' ')]);
+    expect(consoleErrorSpy.mock.calls.flat().join(' ')).toContain(message);
+    expect(exitSpy).toHaveBeenCalledWith(1);
+    expect(mockCallTool).not.toHaveBeenCalled();
+  });
+
+  describe('evaluate', () => {
+    const evaluation = {
+      overall_quality: 'poor',
+      relevance_score: 0.4,
+      context_precision: 0.5,
+      detailed_analysis: { strengths: ['Clear text'], weaknesses: ['Few numbers'] },
+      recommendations: ['Add tables'],
+      evaluation_basis: { evaluated_documents: 5, query: 'Ada' },
+    };
+    const answer = { evaluation: { ...evaluation, corpus_stats: { total_documents: 46 } } };
+    const run = (...args: string[]) =>
+      corpusCommand.parseAsync(['node', 'test', 'evaluate', ...args]);
+    const printed = () => vi.mocked(console.log).mock.calls.flat().join('\n');
+
+    it('judges the space through the tool that follows sharing', async () => {
+      mockCallTool.mockResolvedValue({ content: answer, isError: false });
+      await run('--format', 'table');
+      expect(mockCallTool).toHaveBeenCalledWith(
+        'deposium_analyze',
+        {
+          target: 'corpus',
+          include_stats: true,
+          spaces: ['11111111-1111-4111-8111-111111111111'],
+        },
+        expect.any(Object)
+      );
+      for (const text of [
+        'poor',
+        '0.4',
+        'Clear text',
+        'Few numbers',
+        'Add tables',
+        'Ada',
+        'a few extracts',
+      ])
+        expect(printed()).toContain(text);
+    });
+
+    it('leaves out the older document counts, which contradict corpus stats', async () => {
+      mockCallTool.mockResolvedValue({ content: answer, isError: false });
+      await run('--format', 'json');
+      expect(JSON.parse(printed())).toEqual(evaluation);
+    });
+
+    it('fails when the server judged nothing', async () => {
+      mockCallTool.mockResolvedValue({ content: { target: 'corpus' }, isError: false });
+      await run('--format', 'table');
+      expect(consoleErrorSpy.mock.calls.flat().join(' ')).toContain('evaluation');
+      expect(exitSpy).toHaveBeenCalledWith(1);
+    });
   });
 
   it('stats prints the measured counts of the space, not the older counters', async () => {

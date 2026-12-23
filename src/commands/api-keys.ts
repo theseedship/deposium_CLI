@@ -2,7 +2,12 @@ import { Command } from 'commander';
 import chalk from 'chalk';
 import inquirer from 'inquirer';
 import { formatOutput } from '../utils/formatter';
-import { initializeCommand, withErrorHandling } from '../utils/command-helpers';
+import {
+  commandProgress,
+  initializeCommand,
+  isJson,
+  withErrorHandling,
+} from '../utils/command-helpers';
 import type { MCPApiKeyCreated } from '../client/types';
 
 /**
@@ -40,23 +45,23 @@ apiKeysCommand
   .option('--silent', 'Suppress progress messages')
   .action(
     withErrorHandling(async (options) => {
-      const { client } = await initializeCommand();
+      const { client } = await initializeCommand({ machineReadable: isJson(options) });
 
-      if (!options.silent) {
+      if (commandProgress(options)) {
         console.log(chalk.bold('\n🔑 Listing API keys...\n'));
       }
 
       const keys = await client.listApiKeys();
 
-      if (keys.length === 0) {
+      if (keys.length === 0 && !isJson(options)) {
         console.log(chalk.yellow('No API keys found.'));
-        if (!options.silent) {
+        if (commandProgress(options)) {
           console.log(chalk.gray('Run `deposium api-keys create --name <n>` to create one.'));
         }
         return;
       }
 
-      if (!options.silent) {
+      if (commandProgress(options)) {
         console.log(chalk.gray(`Found ${keys.length} key(s)\n`));
       }
 
@@ -82,9 +87,9 @@ apiKeysCommand
   .option('--silent', 'Suppress progress messages')
   .action(
     withErrorHandling(async (options) => {
-      const { client } = await initializeCommand();
+      const { client } = await initializeCommand({ machineReadable: isJson(options) });
 
-      if (!options.silent) {
+      if (commandProgress(options)) {
         console.log(chalk.bold(`\n🔑 Creating API key ${chalk.cyan(options.name)}...\n`));
       }
 
@@ -156,7 +161,7 @@ apiKeysCommand
   .option('--silent', 'Suppress progress messages')
   .action(
     withErrorHandling(async (id: string, options) => {
-      const { client } = await initializeCommand();
+      const { client } = await initializeCommand({ machineReadable: isJson(options) });
 
       if (!options.yes) {
         const { confirmed } = await inquirer.prompt([
@@ -193,9 +198,9 @@ apiKeysCommand
   .option('--silent', 'Suppress progress messages')
   .action(
     withErrorHandling(async (id: string, options) => {
-      const { client } = await initializeCommand();
+      const { client } = await initializeCommand({ machineReadable: isJson(options) });
 
-      if (!options.silent) {
+      if (commandProgress(options)) {
         console.log(chalk.bold(`\n📊 Fetching usage for ${chalk.cyan(id)}...\n`));
       }
 

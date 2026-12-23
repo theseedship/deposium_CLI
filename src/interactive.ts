@@ -8,8 +8,9 @@ import { ChatHistory } from './utils/chat-history';
 import { startChat } from './chat';
 import { initializeCommand, getErrorMessage, warnIfPartial } from './utils/command-helpers';
 import { selectChatScope } from './utils/chat-scope';
-import { mcpErrorMessage } from './utils/mcp-content';
+import { mcpErrorMessage, toolAnswer } from './utils/mcp-content';
 import { corpusCounts, corpusStatsRequest, searchRequest } from './utils/document-tools';
+import { checkEntitiesFound, graphRequest, printGraph } from './utils/graph-tools';
 import { runCompoundAnalysis } from './utils/compound-analysis';
 import type { DeposiumConfig } from './utils/config';
 import { openSettings } from './utils/settings';
@@ -124,7 +125,7 @@ async function advanced(history: ChatHistory) {
           value: 'intent',
         },
         { name: tr('Graph components — connected groups in one space'), value: 'components' },
-        { name: tr('Graph path — explore relations from an entity ID'), value: 'path' },
+        { name: tr('Graph relations — what is linked to an entity'), value: 'neighbors' },
         { name: tr('MCP app resources — requires a compatible UI host'), value: 'resources' },
         {
           name: tr('Command reference — purpose and requirements of other commands'),
@@ -159,11 +160,18 @@ async function advanced(history: ChatHistory) {
       )
     );
     await showTool(client, 'smart_analyze', { query_text: await input('Question to classify:') });
-  } else if (action === 'components' || action === 'path') {
+  } else if (action === 'components' || action === 'neighbors') {
     const scope = await interactiveScope(client, config);
+    const operation = action === 'neighbors' ? 'neighbors' : 'components';
     const args =
-      action === 'path' ? { ...scope, source_id: await input(tr('Source entity ID:')) } : scope;
-    await showTool(client, action === 'path' ? 'graph_variable_path' : 'graph_components', args);
+      operation === 'neighbors'
+        ? { start_entity: await input(tr('Name of the entity:')), max_hops: 1 }
+        : {};
+    const answer = toolAnswer(
+      await readTool(client, ...graphRequest(operation, scope.space_id, args))
+    );
+    checkEntitiesFound(answer);
+    printGraph(operation, answer);
   } else if (action === 'resources') {
     const { resource } = await inquirer.prompt<{ resource: string }>([
       {

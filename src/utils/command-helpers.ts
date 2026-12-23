@@ -7,6 +7,7 @@ import { tr } from './i18n';
  */
 
 import chalk from 'chalk';
+import { Command } from 'commander';
 import { MCPClient, MCPClientOptions } from '../client/mcp-client';
 import { getConfig, getBaseUrl, isInsecureMode, DeposiumConfig } from './config';
 import { ensureAuthenticated } from './auth';
@@ -243,7 +244,23 @@ export function warnIfPartial(content: unknown): void {
     console.error(chalk.yellow(tr('⚠️  Partial result: the server could not read every source.')));
 }
 
+export const isJson = (options: { format?: string }): boolean =>
+  options.format?.toLowerCase() === 'json';
+
 /** Keep banners and spinners out of machine-readable JSON and explicit silent output. */
 export function commandProgress(options: { format?: string; silent?: boolean }): boolean {
-  return !options.silent && options.format?.toLowerCase() !== 'json';
+  return !options.silent && !isJson(options);
+}
+
+/** A command that no longer exists, kept hidden to name what replaces it. */
+export function replacedCommand(name: string, message: string): Command {
+  return new Command(name)
+    .description(message)
+    .argument('[args...]')
+    .allowUnknownOption()
+    .action(
+      withErrorHandling(async () => {
+        throw new Error(tr(message));
+      })
+    );
 }
