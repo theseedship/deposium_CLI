@@ -83,6 +83,13 @@ it.skipIf(process.platform === 'win32')(
       throw new Error('exit');
     });
     expect(await sent(`${folder}/{*,*/*}.txt`)).toEqual(['inside.txt', 'own.txt']);
+    // No folder in the pattern: the current one is the limit.
+    vi.spyOn(process, 'cwd').mockReturnValue(folder);
+    expect(await sent('*.txt')).toEqual(['inside.txt', 'own.txt']);
+    // A name that merely starts with two dots is inside.
+    await mkdir(path.join(folder, '..reports'));
+    await writeFile(path.join(folder, '..reports', 'r.txt'), 'report');
+    expect(await sent(`${folder}/{..reports,none}/*.txt`)).toEqual(['r.txt']);
     // Named explicitly: the user's own choice.
     expect(await sent(`${folder}/linked.txt`)).toEqual(['linked.txt']);
   }

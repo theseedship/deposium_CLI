@@ -96,11 +96,13 @@ async function withoutOutsideLinks(pattern: string, files: string[]): Promise<st
   const parts = pattern.split('/');
   const firstMagic = parts.findIndex((part) => hasMagic(part, { magicalBraces: true }));
   if (firstMagic < 0) return files;
-  const base = await realpath(path.resolve(parts.slice(0, firstMagic).join('/') + '/'));
+  // `*.txt` starts from the current folder, `/*.txt` from the root.
+  const prefix = firstMagic === 0 ? '.' : `${parts.slice(0, firstMagic).join('/')}/`;
+  const base = await realpath(path.resolve(prefix));
   const kept: string[] = [];
   for (const file of files) {
     const relative = path.relative(base, await realpath(file).catch(() => file));
-    if (relative.startsWith('..') || path.isAbsolute(relative))
+    if (relative.split(path.sep)[0] === '..' || path.isAbsolute(relative))
       console.log(chalk.yellow(`⚠️  Skipping ${file}: it links to a file outside ${base}`));
     else kept.push(file);
   }
