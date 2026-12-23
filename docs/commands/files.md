@@ -29,8 +29,11 @@ several minutes. After a cut, it first checks which files the server kept, until
 two minutes pass without a new one.
 
 - It sends 10 files at a time, one batch after the other, up to 10 MB per file.
-- A folder gives its PDF, TXT, MD, DOCX, PPTX, ODP, XLSX and ODS files, subfolders
-  included. The subfolders are not recreated in Deposium.
+- Accepted formats, the same as in the app: `.pdf`, `.txt`, `.md`, `.markdown`, `.docx`,
+  `.pptx`, `.odp`, `.xlsx` and `.ods`. The server refuses the others.
+- A folder gives its files in these formats, subfolders included. The subfolders are not
+  recreated in Deposium.
+- Your API key needs the `write` scope to send and `delete` to use `files rm`.
 - Files are charged by page, by the server. The upload stops when your credits
   run out: add some, then run the command again.
 - The list of files sent is kept in `~/.deposium/uploads/`, one per destination.

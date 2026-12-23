@@ -7,7 +7,7 @@ This file provides guidance to Claude Code (claude.ai/claude-code) when working 
 Deposium CLI is an enterprise-grade command-line interface for the Deposium MCP (Model Context Protocol) API. It provides 26 operational commands for document search, knowledge graph operations, AI workflows, batch processing, dossier validation, and self-service management of spaces / documents / API keys.
 
 **Package:** `@deposium/cli` (current version: `package.json`)
-**Runtime:** Node.js 22.13+ (22.x) or 24+; Bun 1.0+
+**Runtime:** Node.js `^22.22.2 || ^24.15.0 || >=26` (see `engines`); Bun 1.0+
 **Test Framework:** Vitest (current test count: CI qualification report)
 
 ## Common Commands

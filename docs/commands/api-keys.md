@@ -49,8 +49,7 @@ Log in with an existing user key first (`deposium auth login`). This command can
 ```bash
 deposium api-keys create --name "CI/CD"
 deposium api-keys create --name "Read-only bot" --scopes read
-deposium api-keys create --name "Admin tool" --scopes "read,write,admin" --tier pro
-deposium api-keys new -n "Quick test" -s read,execute
+deposium api-keys create --name "My computer" --scopes read,write,delete
 ```
 
 **Options:**
@@ -59,10 +58,11 @@ deposium api-keys new -n "Quick test" -s read,execute
 - `-s, --scopes <list>` — Comma-separated scopes. Without it the key is
   **read-only**, and the server refuses its uploads and changes:
   - `read` — Read-only access (search, list)
-  - `write` — Create / update content
-  - `execute` — Run code (sandbox), e.g. `compound analyze --code`
-  - `execute:network` — Code execution with network access
-  - `admin` — Admin operations (varies by feature)
+  - `write` — Send files, create and change content, create keys
+  - `delete` — Delete documents (`files rm`) and keys
+  - `admin` — Refused unless your account is a platform administrator
+  - `execute` — Run code, for `compound analyze --code`. The server does not
+    let this command grant it today
 - `-t, --tier <tier>` — `free` / `pro` / `enterprise`. Server may override
   based on your plan.
 - `-f, --format <type>` — Output format (default `json`)

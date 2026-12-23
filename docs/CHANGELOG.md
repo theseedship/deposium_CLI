@@ -13,18 +13,13 @@
 
 - `upload-batch` is now the former name of `files upload`. It is no longer limited to 10 files. For more than 10, a script needs `--yes`.
 - Only one upload runs at a time on a computer.
+- The gateway `edge.deposium.ai` is shut down. `chat` and `ask` need 3.2.0 or newer with the Deposium app.
+- A key you save is no longer allowed to go to that address.
 
 ### Fixed
 
 - An upload with refused files said it was completed and exited with code 0. It now exits with code 1 and names each file.
 - `--dry-run` accepted files over the size limit without a word.
-
-## Unreleased
-
-### Changed
-
-- The gateway `edge.deposium.ai` is shut down. `chat` and `ask` need 3.2.0 or newer with the Deposium app.
-- A key you save is no longer allowed to go to that address.
 
 ## 3.2.0 — Chat and ask through the Deposium app
 
