@@ -1,6 +1,6 @@
 # Deposium CLI roadmap
 
-> Revised 2026-12-23, after 3.2.0. The [changelog](docs/CHANGELOG.md) lists what has shipped.
+> Revised 2026-12-24, with 3.3.0. The [changelog](docs/CHANGELOG.md) lists what has shipped.
 
 **Goal of the next versions:** send a whole folder, from one file to several thousand, know what it
 costs before it starts, and get documents that can be searched.
@@ -10,11 +10,11 @@ merged. Version numbers are targets.
 
 | #   | Milestone               | Where        | Status      |
 | --- | ----------------------- | ------------ | ----------- |
-| 0   | Prove one real upload   | No code      | Next        |
-| 1   | Truthful uploads        | CLI 3.3.0    | In review   |
+| 0   | Prove one real upload   | No code      | Started     |
+| 1   | Truthful uploads        | CLI 3.3.0    | Done        |
 | 2   | Searchable after upload | Server       | Started     |
-| 3   | Thousands of files      | CLI 3.3.0    | In review   |
-| 4   | Load test               | Server + CLI | Needs 3     |
+| 3   | Thousands of files      | CLI 3.3.0    | Built       |
+| 4   | Load test               | Server + CLI | Next        |
 | 5   | Files over 10 MB        | Server + CLI | Needs 2     |
 | 6   | Daily management        | CLI 3.5.0    | Independent |
 | 7   | Download                | Server + CLI | Independent |
@@ -23,6 +23,10 @@ merged. Version numbers are targets.
 
 Upload one PDF, one Word file and one text file to a test space. Follow each one until `search`
 finds a sentence from it, then delete it.
+
+- [x] Text and Markdown, on 2026-12-24: charged the announced price, indexed about 17 seconds after
+      the upload, found by `search` within 3 minutes, and no longer found after the deletion.
+- [ ] PDF and Word.
 
 **Check:** the time and cost of each step are written down, and nothing is left after the deletion.
 
@@ -40,7 +44,8 @@ finds a sentence from it, then delete it.
 
 ## 2. Searchable after upload (server)
 
-- [ ] An uploaded document is indexed without opening the app.
+- [x] An uploaded document is indexed without opening the app, when the account's automatic indexing
+      is on.
 - [ ] One request returns the indexing status of many files.
 - [ ] Sending the same file again after a lost connection creates no duplicate and no second charge.
 - [x] The credit balance and the cost of an upload can be read with an API key.
