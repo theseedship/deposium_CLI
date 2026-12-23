@@ -27,3 +27,6 @@ deposium ask "What is the termination notice?" --space Contracts --format json
 The command exits with code 1, and prints nothing on stdout, when the answer is
 blocked, incomplete, or needs a choice from you. It never prints half an answer as
 if it were complete.
+
+The text output appears as it is written, so a part of the answer can already be on
+stdout when the server fails. The command then says so on stderr and exits with code 1.

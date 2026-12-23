@@ -7,6 +7,8 @@ export interface McpResource {
 export interface DecodedMcpContent {
   values: unknown[];
   resources: McpResource[];
+  /** Set when the server says it found only a part of what was asked. */
+  partial?: true;
 }
 
 const record = (value: unknown): value is Record<string, unknown> =>
@@ -62,6 +64,7 @@ function visitBlock(
 
 function visitEnvelope(
   envelope: Record<string, unknown> & { content?: unknown[] },
+  output: DecodedMcpContent,
   visit: (value: unknown, depth: number) => void,
   depth: number
 ): void {
@@ -71,7 +74,10 @@ function visitEnvelope(
   }
   visit(envelope.structuredContent, depth + 1);
   for (const block of envelope.content ?? []) {
-    if (isBlock(block) && block.type !== 'text') visit(block, depth + 1);
+    if (!isBlock(block)) continue;
+    // Text only mirrors the structured data, except for the summary of the call.
+    if (block.type !== 'text') visit(block, depth + 1);
+    else if (isPartialSummaryText(block.text)) output.partial = true;
   }
 }
 
@@ -80,6 +86,11 @@ function visitEnvelope(
  */
 export function decodeMcpContent(input: unknown): DecodedMcpContent {
   const output: DecodedMcpContent = { values: [], resources: [] };
+  decodeInto(output, input);
+  return output;
+}
+
+function decodeInto(output: DecodedMcpContent, input: unknown): void {
   let visited = 0;
   function visit(value: unknown, depth: number): void {
     if (++visited > 1000 || depth > 8) throw new Error('MCP response exceeds decoding limits.');
@@ -90,36 +101,47 @@ export function decodeMcpContent(input: unknown): DecodedMcpContent {
     }
     if (Array.isArray(value) && value.length > 0 && value.every(isBlock)) {
       for (const block of value) visit(block, depth + 1);
-    } else if (isEnvelope(value)) visitEnvelope(value, visit, depth);
+    } else if (isEnvelope(value)) visitEnvelope(value, output, visit, depth);
     else if (isBlock(value)) visitBlock(value, output, visit, depth);
-    else output.values.push(value);
+    else if (isCallSummary(value)) {
+      if (isPartialSummary(value)) output.partial = true;
+    } else output.values.push(value);
   }
   visit(input, 0);
-  output.values = output.values.filter((value) => !isCallSummary(value));
-  return output;
 }
 
 /** The server adds this block about the call itself after the data. It is not a result. */
-function isCallSummary(value: unknown): boolean {
+function isCallSummary(value: unknown): value is { _deposium_meta: unknown } {
   return record(value) && Object.keys(value).join() === '_deposium_meta';
 }
 
-/** The server found only a part of what was asked, for example because one source failed. */
+function isPartialSummary(value: unknown): boolean {
+  return (
+    isCallSummary(value) && record(value._deposium_meta) && value._deposium_meta.partial === true
+  );
+}
+
+function isPartialSummaryText(text: unknown): boolean {
+  if (typeof text !== 'string' || !text.includes('_deposium_meta')) return false;
+  try {
+    return isPartialSummary(JSON.parse(text));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The server found only a part of what was asked, for example because one source failed.
+ * Reads the same envelopes as the decoder, which removes these summaries from the data.
+ */
 export function isPartialAnswer(content: unknown): boolean {
-  if (!Array.isArray(content)) return false;
-  return content.some((block) => {
-    if (!record(block) || typeof block.text !== 'string') return false;
-    if (!block.text.includes('_deposium_meta')) return false;
-    try {
-      const parsed: unknown = JSON.parse(block.text);
-      return (
-        isCallSummary(parsed) &&
-        (parsed as { _deposium_meta?: { partial?: unknown } })._deposium_meta?.partial === true
-      );
-    } catch {
-      return false;
-    }
-  });
+  const output: DecodedMcpContent = { values: [], resources: [] };
+  try {
+    decodeInto(output, content);
+  } catch {
+    // Undecodable content is reported elsewhere; keep what was read before it.
+  }
+  return output.partial === true;
 }
 
 /**

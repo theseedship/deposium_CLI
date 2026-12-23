@@ -113,6 +113,18 @@ describe('MCP protocol content', () => {
     expect(isPartialAnswer([text({ quote: '_deposium_meta', partial: true })])).toBe(false);
     expect(isPartialAnswer('_deposium_meta')).toBe(false);
   });
+  test('a partial answer is recognised wherever the decoder removes its summary', () => {
+    const nested = [text({ content: [text({ id: 1 }), summary(true)] })];
+    expect(toolAnswer(nested)).toEqual({ id: 1 });
+    expect(isPartialAnswer(nested)).toBe(true);
+    expect(isPartialAnswer([text({ content: [text({ id: 1 }), summary(false)] })])).toBe(false);
+    const mirrored = { structuredContent: { id: 1 }, content: [text({ id: 1 }), summary(true)] };
+    expect(toolAnswer(mirrored)).toEqual({ id: 1 });
+    expect(isPartialAnswer(mirrored)).toBe(true);
+    // Text quoted inside a document is not the summary of the call.
+    const quote = JSON.stringify({ _deposium_meta: { partial: true } });
+    expect(isPartialAnswer([text({ id: 1, quote })])).toBe(false);
+  });
   test('structured MCP data is not lost or double-counted through its text mirror', () => {
     const payload = { total_documents: 126 };
     expect(

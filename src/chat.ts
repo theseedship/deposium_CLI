@@ -183,8 +183,18 @@ export interface RunChatTurnArgs {
   prompter?: (prompt: SSEChatPrompt) => Promise<AgentResumePayload>;
   activity?: ChatActivity;
   onDetails?: (details: ChatTurnDetails) => void;
-  /** One question outside a conversation: do not advertise its slash commands. */
+  /**
+   * One question outside a conversation: do not advertise its slash commands, and return
+   * an answer only when the server finished it, so that a script never accepts a cut one.
+   */
   oneShot?: boolean;
+}
+
+/** The answer if the server finished one, else nothing, with the reason unless already shown. */
+function finishedAnswer(answer: string, completed: boolean, reasonShown: boolean): string {
+  if (completed && answer.trim()) return answer;
+  if (!reasonShown) console.error(chalk.red(tr('The server did not finish an answer.')));
+  return '';
 }
 
 /** Drive one turn with HITL, canonical answer handling, activity cleanup and scoped inspection data. */
@@ -323,11 +333,11 @@ export async function runChatTurn(args: RunChatTurnArgs): Promise<string> {
     completed = streamDone && !hadStreamError;
     if (completed) printChatSources(citations);
 
-    // If Guardian blocked without offering a fallback, return empty so
-    // the caller drops the assistant slot from history rather than
-    // persisting an unverified draft. `startChat` treats empty as "no
-    // answer" and calls `removeLastMessage` implicitly via the try/catch.
-    return suppressResponse ? '' : fullResponse;
+    // If Guardian blocked without a fallback, return empty: `startChat` then
+    // drops the turn from history rather than persisting an unverified draft.
+    const answer = suppressResponse ? '' : fullResponse;
+    const reasonShown = hadStreamError || suppressResponse;
+    return args.oneShot ? finishedAnswer(answer, completed, reasonShown) : answer;
   } finally {
     activity.stop();
     // Verification signals must survive a stream or HITL-resume failure.

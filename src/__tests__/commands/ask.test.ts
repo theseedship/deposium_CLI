@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { ChatStreamOptions } from '../../client/types';
 
 const { chatStream, init, approve } = vi.hoisted(() => {
@@ -93,4 +93,45 @@ test.each<{ name: string; play: (on: ChatStreamOptions) => void; message: string
 ])('$name is an error, never an answer', async ({ play, message }) => {
   stream(play);
   await expect(ask()).rejects.toThrow(message);
+});
+
+describe('text output', () => {
+  const askText = async (play: (on: ChatStreamOptions) => void) => {
+    stream(play);
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    process.exitCode = undefined;
+    await askCommand.parseAsync(['node', 'test', 'Why?', '--space', SPACE, '--format', 'text']);
+    const code = process.exitCode;
+    process.exitCode = undefined;
+    return { code, errors: vi.mocked(console.error).mock.calls.flat().join('\n') };
+  };
+
+  test('a finished answer succeeds', async () => {
+    const { code, errors } = await askText((on) => {
+      on.onToken?.('Because it rains.');
+      on.onDone?.({} as never);
+    });
+    expect(code).toBeUndefined();
+    expect(errors).toBe('');
+  });
+
+  test.each<{ name: string; play: (on: ChatStreamOptions) => void; message: string }>([
+    { name: 'a stream cut before the end', play: (on) => on.onToken?.('Half'), message: 'finish' },
+    { name: 'an empty answer', play: (on) => on.onDone?.({} as never), message: 'finish' },
+    {
+      name: 'a server error after some text',
+      play: (on) => {
+        on.onToken?.('Half');
+        on.onError?.({ message: 'model unavailable' } as never);
+        on.onDone?.({} as never);
+      },
+      message: 'model unavailable',
+    },
+  ])('$name exits with an error and says why once', async ({ play, message }) => {
+    const { code, errors } = await askText(play);
+    expect(code).toBe(1);
+    expect(errors).toContain(message);
+    expect(errors.trim().split('\n')).toHaveLength(1);
+  });
 });
