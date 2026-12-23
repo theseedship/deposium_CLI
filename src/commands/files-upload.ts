@@ -68,10 +68,16 @@ const locale = (): string => (getLanguage() === 'fr' ? 'fr-FR' : 'en-IE');
 const euros = (cents: number): string =>
   new Intl.NumberFormat(locale(), { style: 'currency', currency: 'EUR' }).format(cents / 100);
 const count = (value: number): string => new Intl.NumberFormat(locale()).format(value);
-const megabytes = (files: Array<{ size: number }>): string =>
-  new Intl.NumberFormat(locale(), { maximumFractionDigits: 1 }).format(
-    files.reduce((sum, file) => sum + file.size, 0) / (1024 * 1024)
-  );
+/** In KB below one MB: a folder of short notes must not read "0 MB". */
+export const totalSize = (files: Array<{ size: number }>): string => {
+  const kilobytes = Math.ceil(files.reduce((sum, file) => sum + file.size, 0) / 1024);
+  const [value, unit] = kilobytes < 1024 ? [kilobytes, 'kilobyte'] : [kilobytes / 1024, 'megabyte'];
+  return new Intl.NumberFormat(locale(), {
+    style: 'unit',
+    unit,
+    maximumFractionDigits: 1,
+  }).format(value);
+};
 
 export function parseEuros(value: string): number {
   const amount = Number(value.replace(',', '.'));
@@ -90,7 +96,7 @@ function printSome(lines: string[]): void {
 function printPlan(plan: UploadPlan, destination: string): void {
   const { toSend, alreadySent, skipped, estimate } = plan;
   console.log(chalk.bold(tr('\n📤 Upload to {0}', terminalText(destination))));
-  console.log(tr('   To send: {0} file(s), {1} MB', count(toSend.length), megabytes(toSend)));
+  console.log(tr('   To send: {0} file(s), {1}', count(toSend.length), totalSize(toSend)));
   if (alreadySent.length)
     console.log(tr('   Already sent: {0} file(s), not sent again', count(alreadySent.length)));
   for (const [reason, label] of Object.entries(skipLabels())) {

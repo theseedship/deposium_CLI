@@ -12,6 +12,7 @@ vi.mock('../utils/config', async (original) => ({
 }));
 
 import { MCPClient } from '../client/mcp-client';
+import { totalSize } from '../commands/files-upload';
 import { collectFiles, countPages, fingerprint } from '../utils/upload-files';
 import { lockUploads, UploadJournal } from '../utils/upload-journal';
 import { runUpload, settleUnconfirmed, stillOnServer } from '../utils/upload-run';
@@ -309,6 +310,12 @@ const PDF = `%PDF-1.4
 5 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 9 9]>>endobj
 trailer<</Root 1 0 R>>
 %%EOF`;
+
+test('a few short notes never read as 0 MB', () => {
+  expect(totalSize([{ size: 121 }, { size: 99 }])).toMatch(/^1\skB$/);
+  expect(totalSize([{ size: 1024 * 1024 }])).toMatch(/^1\sMB$/);
+  expect(totalSize([{ size: 1536 * 1024 }, { size: 1024 * 1024 }])).toMatch(/^2\.5\sMB$/);
+});
 
 test('counts the pages of a PDF, and leaves a damaged one to the server', async () => {
   await writeFile(path.join(docs, 'good.pdf'), PDF);

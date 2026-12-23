@@ -13,7 +13,7 @@
   "   Price: about {0} for {1} page(s)": "   Prix : environ {0} pour {1} page(s)",
   "   Price: this server does not give it before the upload.": "   Prix : ce serveur ne le donne pas avant l'envoi.",
   "   Run the same command again to continue. Files already sent are not sent twice.": "   Relancez la même commande pour continuer. Les fichiers déjà envoyés ne partent pas deux fois.",
-  "   To send: {0} file(s), {1} MB": "   À envoyer : {0} fichier(s), {1} Mo",
+  "   To send: {0} file(s), {1}": "   À envoyer : {0} fichier(s), {1}",
   "   Your credits: {0}": "   Vos crédits : {0}",
   "AI-powered query analysis, suggestions, and summaries": "Analyse de requêtes, suggestions et résumés par IA",
   "Another upload is running on this computer (process {0}). Wait for it to end. If there is none, delete {1}.": "Un autre envoi est en cours sur cet ordinateur (processus {0}). Attendez sa fin. S'il n'y en a pas, supprimez {1}.",
