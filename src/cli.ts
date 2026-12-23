@@ -15,6 +15,7 @@ import { healthCommand } from './commands/health';
 import { authCommand } from './commands/auth';
 import { intelligenceCommand } from './commands/intelligence';
 import { leanragCommand } from './commands/leanrag';
+import { mcpCommand } from './commands/mcp';
 import { mermaidCommand } from './commands/mermaid';
 import { evaluateCommand } from './commands/evaluate';
 import { dspyCommand } from './commands/dspy';
@@ -126,6 +127,7 @@ program.addCommand(corpusCommand);
 program.commandsGroup('Scripts and integrations:');
 program.addCommand(callCommand);
 program.addCommand(toolsCommand);
+program.addCommand(mcpCommand);
 
 program.commandsGroup('Advanced analysis:');
 program.addCommand(graphCommand);

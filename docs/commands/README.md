@@ -23,6 +23,7 @@ that every operation is enabled for a public user key.
 - **[graph](graph.md)**: Graph analysis and traversal.
 - **[tools](tools.md)**: List available MCP tools.
 - **[call](call.md)**: Call one MCP tool from a script.
+- **[mcp](mcp.md)**: Connect an AI assistant with your saved key.
 
 ## AI & Intelligence
 

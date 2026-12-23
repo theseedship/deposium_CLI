@@ -47,6 +47,7 @@ src/
 │   ├── config.ts          # Configuration management
 │   ├── ask.ts             # One question, one answer (text or JSON)
 │   ├── call.ts            # Any MCP tool, plain JSON
+│   ├── mcp.ts             # stdio relay to the MCP server, for AI assistants
 │   ├── search.ts          # Multi-mode search
 │   ├── graph.ts           # Knowledge graph operations
 │   ├── temporal-assertion.ts # LOT 10 oracle: offline verify of temporal-assertion/v1 fixtures
