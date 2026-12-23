@@ -168,7 +168,7 @@ async function promptClassificationCorrection(
 
   const { value } = await inquirer.prompt([
     {
-      type: 'list',
+      type: 'select',
       name: 'value',
       message: terminalText(selectField.label),
       choices: selectField.options.map((o) => ({ name: terminalText(o.label), value: o.value })),
@@ -214,7 +214,7 @@ async function promptRuleClarification(prompt: ValidateChatPrompt): Promise<Hitl
     } else if (field.type === 'select') {
       const { value } = await inquirer.prompt([
         {
-          type: 'list',
+          type: 'select',
           name: 'value',
           message: terminalText(field.label),
           choices: field.options.map((o) => ({ name: terminalText(o.label), value: o.value })),

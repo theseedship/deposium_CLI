@@ -113,3 +113,16 @@ function fixtureUrl(origin: string): string {
   url.hash = 'fixture-fragment';
   return url.toString();
 }
+
+test.each([
+  ['search', 'x', '--space', 's'],
+  ['auth', 'login'],
+])('%s without a key or a terminal exits 1 instead of reporting success', (...args) => {
+  const result = cli(args, { DEPOSIUM_URL: 'http://127.0.0.1:9' });
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain('DEPOSIUM_API_KEY');
+});
+test('commands that finish keep exit code 0', () => {
+  expect(cli(['settings', 'show', '--json']).status).toBe(0);
+  expect(cli(['--version']).status).toBe(0);
+});

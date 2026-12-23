@@ -71,7 +71,7 @@ describe('public interactive operations', () => {
     await interactiveCompound(client, history, 'first');
     expect(callTool).toHaveBeenLastCalledWith(
       'compound_analyze',
-      { query: 'first' },
+      { query: 'first', enable_code: false },
       expect.any(Object)
     );
     await interactiveCompound(client, history, 'follow-up');

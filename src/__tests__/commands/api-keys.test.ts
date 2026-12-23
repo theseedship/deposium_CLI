@@ -157,6 +157,22 @@ describe('api-keys command', () => {
       stderrSpy.mockRestore();
     });
 
+    it.each([
+      { args: [], readOnlyNote: true },
+      { args: ['--scopes', 'read,write'], readOnlyNote: false },
+    ])('table output: no cut secret, note only without --scopes ($args)', async (row) => {
+      const secret = `dep_live_${'x'.repeat(80)}`;
+      mockCreateApiKey.mockResolvedValue({ id: 'k', name: 'X', secret, key: secret });
+      const stderrSpy = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+      const base = ['node', 'test', 'create', '--name', 'X', '--format', 'table', '--silent'];
+      await apiKeysCommand.parseAsync([...base, ...row.args]);
+      const stderr = stderrSpy.mock.calls.flat().map(String).join('\n');
+      stderrSpy.mockRestore();
+      expect(stderr).toContain(secret);
+      expect(stderr.includes('read-only')).toBe(row.readOnlyNote);
+      expect(consoleLogSpy.mock.calls.flat().map(String).join('\n')).not.toContain('dep_live_');
+    });
+
     it('warns on stderr in json format too — stdout stays parseable JSON', async () => {
       mockCreateApiKey.mockResolvedValue({ id: 'k', name: 'X', secret: 'dep_live_json' });
       const stderrSpy = vi.spyOn(process.stderr, 'write').mockReturnValue(true);

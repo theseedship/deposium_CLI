@@ -3,6 +3,29 @@ import chalk from 'chalk';
 import inquirer from 'inquirer';
 import { formatOutput } from '../utils/formatter';
 import { initializeCommand, withErrorHandling } from '../utils/command-helpers';
+import type { MCPApiKeyCreated } from '../client/types';
+
+/**
+ * Show the one-time secret on stderr, whatever the format: stdout stays pure
+ * JSON for `> out.json`, and interactive users always see the alert.
+ */
+function printNewSecret(created: MCPApiKeyCreated, label: string): void {
+  if (!created.secret) {
+    process.stderr.write(chalk.red('\n⚠️  The server did not return the secret of this key.\n\n'));
+    return;
+  }
+  process.stderr.write(
+    chalk.yellow.bold(`\n⚠️  Save ${label} NOW. It will not be shown again.\n`) +
+      chalk.bold(`  ${created.secret}\n\n`)
+  );
+}
+
+/** Tables truncate long values: never print a cut secret next to the full one. */
+function withoutSecretUnlessJson(created: MCPApiKeyCreated, format: string): unknown {
+  if (format.toLowerCase() === 'json') return created;
+  const { secret: _secret, key: _key, ...rest } = created;
+  return rest;
+}
 
 export const apiKeysCommand = new Command('api-keys').description(
   'Manage server-side API keys (list, create, delete, rotate, usage)'
@@ -49,7 +72,7 @@ apiKeysCommand
   .requiredOption('-n, --name <name>', 'Human-readable name for the key')
   .option(
     '-s, --scopes <list>',
-    'Comma-separated scopes (e.g. read,write,execute,execute:network,admin)'
+    'Comma-separated scopes (e.g. read,write,execute,execute:network,admin). Default: read'
   )
   .option(
     '-t, --tier <tier>',
@@ -71,21 +94,17 @@ apiKeysCommand
         rate_limit_tier: options.tier,
       });
 
-      // Warning goes to stderr (always), JSON body to stdout (via
-      // formatOutput). Two separate streams = `> out.json` captures pure
-      // JSON, while interactive users still see the loud one-time alert
-      // regardless of --format. Skipping the warning on json-format would
-      // silently drop the alert for the default invocation — a regression
-      // in security UX since the secret can never be retrieved again.
-      const secret = created.secret ?? created.key;
-      if (secret) {
+      printNewSecret(created, 'this secret');
+      if (!options.scopes) {
         process.stderr.write(
-          chalk.yellow.bold('\n⚠️  Save this secret NOW. It will not be shown again.\n') +
-            chalk.bold(`  ${secret}\n\n`)
+          chalk.yellow(
+            'ℹ️  No --scopes given: this key is read-only and cannot upload or change anything.\n' +
+              '   For a key that can write, use --scopes read,write.\n\n'
+          )
         );
       }
 
-      formatOutput(created, options.format);
+      formatOutput(withoutSecretUnlessJson(created, options.format), options.format);
     })
   );
 
@@ -159,18 +178,9 @@ apiKeysCommand
 
       const rotated = await client.rotateApiKey(id);
 
-      // Same rationale as `create`: warning to stderr (always), JSON body
-      // to stdout. Never gate the warning on format — the secret can't be
-      // retrieved again.
-      const secret = rotated.secret ?? rotated.key;
-      if (secret) {
-        process.stderr.write(
-          chalk.yellow.bold('\n⚠️  Save this NEW secret NOW. It will not be shown again.\n') +
-            chalk.bold(`  ${secret}\n\n`)
-        );
-      }
+      printNewSecret(rotated, 'this NEW secret');
 
-      formatOutput(rotated, options.format);
+      formatOutput(withoutSecretUnlessJson(rotated, options.format), options.format);
     })
   );
 

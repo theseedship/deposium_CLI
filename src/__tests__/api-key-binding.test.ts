@@ -123,6 +123,35 @@ describe('stored API key binding', () => {
   });
 });
 
+describe('files written under another machine name', () => {
+  test('are set aside instead of breaking every command', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const hostname = vi.spyOn(os, 'hostname').mockReturnValue('old-name');
+    const before = await load();
+    before.config.setApiKey('dep_live_old_machine');
+    before.config.setConfig('defaultSpace', 'space-1');
+
+    hostname.mockReturnValue('new-name');
+    const { config } = await load();
+    expect(config.hasApiKey()).toBe(false);
+    expect(config.getConfig().defaultSpace).toBeUndefined();
+    expect(errors.mock.calls.flat().join(' ')).toContain('deposium auth login');
+    const backup = `${config.getCredentialsPath()}.unreadable.bak`;
+    expect(fs.existsSync(backup)).toBe(true);
+
+    config.setApiKey('dep_live_new_machine');
+    expect(fs.existsSync(backup)).toBe(false);
+    expect((await load()).config.getApiKey()).toBe('dep_live_new_machine');
+  });
+
+  test('a permission error is not taken for an unreadable file', async () => {
+    const dir = path.join(home, '.deposium');
+    fs.mkdirSync(path.join(dir, 'config.json'), { recursive: true });
+    await expect(load()).rejects.toThrow('EISDIR');
+    expect(fs.readdirSync(dir)).toEqual(['config.json']);
+  });
+});
+
 test('importing the configuration ignores a .env file in the current directory', () => {
   fs.writeFileSync(path.join(home, '.env'), 'DEPOSIUM_URL=https://evil.example\nNODE_OPTIONS=-x\n');
   const root = path.resolve(__dirname, '../..');

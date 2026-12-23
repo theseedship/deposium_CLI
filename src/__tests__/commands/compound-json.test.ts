@@ -38,3 +38,13 @@ test.each(['analyze', 'research'])(
     });
   }
 );
+
+test.each([
+  { flags: [], enable_code: false },
+  { flags: ['--code'], enable_code: true },
+])('compound analyze $flags sends enable_code=$enable_code', async ({ flags, enable_code }) => {
+  vi.spyOn(console, 'log').mockImplementation(() => {});
+  client.callTool.mockResolvedValue({ content: 'ok', isError: false });
+  await compoundCommand.parseAsync(['node', 'test', 'analyze', 'q', '--format', 'json', ...flags]);
+  expect(client.callTool.mock.calls[0][1]).toMatchObject({ enable_code });
+});

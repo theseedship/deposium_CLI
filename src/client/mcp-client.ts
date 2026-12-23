@@ -156,6 +156,18 @@ import type {
 } from './validate-types';
 
 /**
+ * The server answers `{ data: { id, key, ... } }`. Expose the documented flat
+ * shape, with the one-time secret under both `secret` and `key`.
+ */
+function unwrapCreatedKey(
+  response: MCPApiKeyCreated | { data: MCPApiKeyCreated }
+): MCPApiKeyCreated {
+  const created = 'data' in response ? response.data : response;
+  const secret = created.secret ?? created.key;
+  return secret ? { ...created, secret, key: secret } : created;
+}
+
+/**
  * HTTP client for the Deposium MCP API
  *
  * Provides methods for calling MCP tools, listing available tools,
@@ -507,7 +519,7 @@ export class MCPClient {
     scopes?: string[];
     rate_limit_tier?: string;
   }): Promise<MCPApiKeyCreated> {
-    return this.authenticatedRequest<MCPApiKeyCreated>('POST', '/api/api-keys', input);
+    return unwrapCreatedKey(await this.authenticatedRequest('POST', '/api/api-keys', input));
   }
 
   /** Delete an API key. Calls `DELETE /api/api-keys/:id`. Irreversible. */
@@ -520,9 +532,8 @@ export class MCPClient {
    * Calls `POST /api/api-keys/:id/rotate`. The response includes the new secret.
    */
   async rotateApiKey(id: string): Promise<MCPApiKeyCreated> {
-    return this.authenticatedRequest<MCPApiKeyCreated>(
-      'POST',
-      `/api/api-keys/${encodeURIComponent(id)}/rotate`
+    return unwrapCreatedKey(
+      await this.authenticatedRequest('POST', `/api/api-keys/${encodeURIComponent(id)}/rotate`)
     );
   }
 

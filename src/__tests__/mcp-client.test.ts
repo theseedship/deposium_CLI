@@ -1177,6 +1177,19 @@ describe('MCPClient — wire format guard', () => {
     expect(spy.post).toHaveBeenCalledWith('/api/api-keys/k1/rotate', undefined, expect.anything());
   });
 
+  test('created and rotated keys expose the secret of the { data } answer', async () => {
+    const answer = { data: { data: { id: 'k1', key: 'dep_live_full', key_prefix: 'dep_live' } } };
+    const flat = {
+      id: 'k1',
+      key: 'dep_live_full',
+      secret: 'dep_live_full',
+      key_prefix: 'dep_live',
+    };
+    spy.post.mockResolvedValueOnce(answer).mockResolvedValueOnce(answer);
+    await expect(client.createApiKey({ name: 'n' })).resolves.toEqual(flat);
+    await expect(client.rotateApiKey('k1')).resolves.toEqual(flat);
+  });
+
   test('getApiKeyUsage(id) → GET /api/api-keys/:id/usage', async () => {
     spy.get.mockResolvedValueOnce({ data: { count: 0 } });
     await client.getApiKeyUsage('k1');

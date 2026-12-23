@@ -27,7 +27,6 @@
   "Code to assess": "Code à évaluer",
   "Code to execute": "Code à exécuter",
   "Comma-separated list of models": "Liste de modèles séparés par des virgules",
-  "Comma-separated scopes (e.g. read,write,execute,execute:network,admin)": "Droits séparés par des virgules (ex. read,write,execute,execute:network,admin)",
   "Compare benchmark results across multiple models": "Comparer les résultats de benchmark de plusieurs modèles",
   "Complex query for analysis": "Requête complexe à analyser",
   "Configuration key": "Clé de configuration",
@@ -622,5 +621,8 @@
   "Tools — reference for MCP clients and API integrations": "Outils — référence pour clients MCP et intégrations API",
   "This reference helps configure MCP clients and API integrations. For document questions, use Chat or Search.": "Cette référence sert à configurer des clients MCP et des intégrations API. Pour vos documents, utilisez Conversation ou Recherche.",
   "Your saved API key belongs to {0}. Also send it to {1} from now on?": "Votre clé API enregistrée appartient à {0}. L’envoyer aussi à {1} désormais ?",
-  "Saved API key not sent: it belongs to {0}, not to {1}. Check the server URL, then run the command in a terminal to approve it, or set DEPOSIUM_API_KEY for this server.": "Clé API enregistrée non envoyée : elle appartient à {0}, pas à {1}. Vérifiez l’URL du serveur, puis lancez la commande dans un terminal pour l’approuver, ou définissez DEPOSIUM_API_KEY pour ce serveur."
+  "Saved API key not sent: it belongs to {0}, not to {1}. Check the server URL, then run the command in a terminal to approve it, or set DEPOSIUM_API_KEY for this server.": "Clé API enregistrée non envoyée : elle appartient à {0}, pas à {1}. Vérifiez l’URL du serveur, puis lancez la commande dans un terminal pour l’approuver, ou définissez DEPOSIUM_API_KEY pour ce serveur.",
+  "\n❌ Input ended before the command finished. Run it in a terminal, or set DEPOSIUM_API_KEY for scripts.": "\n❌ Entrée interrompue avant la fin de la commande. Lancez-la dans un terminal, ou définissez DEPOSIUM_API_KEY pour les scripts.",
+  "Comma-separated scopes (e.g. read,write,execute,execute:network,admin). Default: read": "Droits séparés par des virgules (p. ex. read,write,execute,execute:network,admin). Par défaut : read",
+  "Let the server run code (needs an API key with the execute scope)": "Autoriser le serveur à exécuter du code (exige une clé API avec le droit execute)"
 }

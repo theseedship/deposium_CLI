@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.9.4 — Fixes
+
+### Changed
+
+- `compound analyze` and the General AI menu no longer ask the server to run code, which requires an API key with the `execute` scope. Add `--code` to `compound analyze` to allow it.
+- `api-keys create` and `rotate` print the documented flat JSON (`.id`, `.secret`, also `.key`) instead of the raw server answer. Scripts that read `.data.key` must read `.secret`.
+
+### Fixed
+
+- Show the full secret of a created or rotated API key. The warning never appeared, and table output could cut the secret.
+- Say that a key created without `--scopes` is read-only. The server now refuses writes from such keys.
+- Restore multiple-choice questions in chat and `validate`, which crashed since the move to Inquirer 14.
+- Keep working after the machine or user is renamed: unreadable settings are moved to `*.unreadable.bak` and the CLI asks to log in again. Every command crashed before.
+- Exit with code 1 when a prompt cannot be answered, for example without a key in CI, instead of 0.
+
 ## 1.9.3 — Security
 
 ### Changed
