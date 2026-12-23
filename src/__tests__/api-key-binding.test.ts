@@ -38,22 +38,28 @@ afterEach(() => {
 });
 
 describe('stored API key binding', () => {
-  test('a SaaS key covers the app and its gateway, and nothing else', async () => {
+  test('a SaaS key covers the app, its gateway and its MCP server, and nothing else', async () => {
     const { config, auth } = await load();
     config.setApiKey('dep_live_binding_test');
     await expect(auth.approveStoredKeyFor('https://app.deposium.ai')).resolves.toBeUndefined();
     await expect(auth.approveStoredKeyFor('https://edge.deposium.ai')).resolves.toBeUndefined();
+    await expect(auth.approveStoredKeyFor('https://mcp.deposium.ai/mcp')).resolves.toBeUndefined();
+    await expect(auth.approveStoredKeyFor('http://mcp.deposium.ai/mcp')).rejects.toThrow(
+      'not sent'
+    );
     await expect(auth.approveStoredKeyFor('https://evil.example')).rejects.toThrow('evil.example');
     await expect(auth.approveStoredKeyFor('http://box.local')).rejects.toThrow('not sent');
     await expect(auth.approveStoredKeyFor('http://localhost:3003')).resolves.toBeUndefined();
   });
 
-  test('a self-hosted key does not extend to the SaaS gateway', async () => {
+  test('a self-hosted key does not extend to the SaaS gateway or MCP server', async () => {
     vi.stubEnv('DEPOSIUM_URL', 'https://deposium.corp.example/');
     const { config, auth } = await load();
     config.setApiKey('dep_live_binding_test');
     expect(config.getApiKeyOrigins()).toEqual(['https://deposium.corp.example']);
-    await expect(auth.approveStoredKeyFor('https://edge.deposium.ai')).rejects.toThrow('not sent');
+    expect(config.getMcpServerUrl('https://deposium.corp.example/')).toBeUndefined();
+    for (const url of ['https://edge.deposium.ai', 'https://mcp.deposium.ai/mcp'])
+      await expect(auth.approveStoredKeyFor(url)).rejects.toThrow('not sent');
   });
 
   test('ensureAuthenticated refuses before any request leaves', async () => {

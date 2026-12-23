@@ -93,6 +93,7 @@ export function enforceUrlSecurity(url: string, options: { insecure?: boolean } 
 const CONFIG_DIR = path.join(os.homedir(), '.deposium');
 const DEFAULT_DEPOSIUM_URL = 'https://app.deposium.ai';
 const DEFAULT_EDGE_URL = 'https://edge.deposium.ai';
+const DEFAULT_MCP_SERVER_URL = 'https://mcp.deposium.ai/mcp';
 
 /**
  * Derive a deterministic encryption key from machine identity.
@@ -372,6 +373,11 @@ export function getEdgeUrl(cfg?: DeposiumConfig, options: { insecure?: boolean }
   return url;
 }
 
+/** Address of the MCP server that goes with an app URL. Known for the SaaS only. */
+export function getMcpServerUrl(baseUrl: string): string | undefined {
+  return originOf(baseUrl) === DEFAULT_DEPOSIUM_URL ? DEFAULT_MCP_SERVER_URL : undefined;
+}
+
 /**
  * Persist a single config value to the encrypted config file.
  *
@@ -487,6 +493,9 @@ export function isApiKeyOriginTrusted(url: string): boolean {
   const host = new URL(url).hostname;
   // This machine only. `*.local` and 0.0.0.0 stay out: they are not loopback names.
   if (host === 'localhost' || host === '127.0.0.1' || host === '[::1]') return true;
+  // The SaaS app and its MCP server are one service and check the same keys.
+  if (origin === originOf(DEFAULT_MCP_SERVER_URL) && trusted.includes(DEFAULT_DEPOSIUM_URL))
+    return true;
   return trusted.includes(origin);
 }
 

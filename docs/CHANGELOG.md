@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.1.0 — Connect an AI assistant with your saved key
+
+### Added
+
+- `deposium mcp` connects an AI assistant (Claude Desktop, Claude Code, Cursor…) to the Deposium MCP server with the key saved by `auth login`. The key does not appear in the configuration of the assistant. In a terminal, it checks the connection and prints the setup.
+
 ## 3.0.0 — Graph and corpus commands that read shared spaces
 
 ### Fixed
