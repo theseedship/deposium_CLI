@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — Security
+## 1.9.3 — Security
 
 ### Changed
 
