@@ -9,6 +9,7 @@ import { terminalData } from '../utils/terminal-text';
 import { spaceIdOf } from '../utils/space-ref';
 import { tr } from '../utils/i18n';
 import type { MCPDocument } from '../client/types';
+import { filesStatusCommand } from './files-status';
 import { filesUploadCommand } from './files-upload';
 
 /** The fields people read; `--format json` keeps them all. */
@@ -24,10 +25,11 @@ function fileRow(file: MCPDocument): Record<string, unknown> {
 }
 
 export const filesCommand = new Command('files').description(
-  'Manage documents and files (upload, list, show, check, rm)'
+  'Manage documents and files (upload, status, list, show, check, rm)'
 );
 
 filesCommand.addCommand(filesUploadCommand);
+filesCommand.addCommand(filesStatusCommand);
 
 // files.list — List documents (optionally filtered by space)
 filesCommand

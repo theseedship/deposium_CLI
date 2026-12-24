@@ -7,7 +7,7 @@
  *
  * @module utils/upload-journal
  */
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { getConfigPath } from './config';
@@ -26,10 +26,12 @@ export interface UnconfirmedFile {
   since?: string;
   /** Local time the batch left. */
   at: number;
+  /** Name given to this upload: sent again with it, the file is not stored twice. */
+  uploadKey?: string;
 }
 
 type JournalLine =
-  | { state: 'sending'; key: string; since?: string; at: number }
+  | { state: 'sending'; key: string; since?: string; at: number; uploadKey?: string }
   | { state: 'sent'; key: string; id: string }
   | { state: 'not_sent'; key: string };
 
@@ -52,6 +54,12 @@ export class UploadJournal {
   /** Fingerprint → document ID. */
   readonly sent = new Map<string, string>();
   readonly unconfirmed = new Map<string, UnconfirmedFile>();
+  /**
+   * Fingerprint → upload key, until the server confirms the file. A refusal keeps
+   * the key: an earlier request without an answer may still arrive, and the
+   * server stores only one file under the same key.
+   */
+  private readonly uploadKeys = new Map<string, string>();
 
   private constructor(private readonly file: string) {}
 
@@ -72,7 +80,12 @@ export class UploadJournal {
 
   sending(files: PreparedFile[], since: string | undefined): void {
     const at = Date.now();
-    this.write(files.map(({ key }) => ({ state: 'sending', key, since, at })));
+    this.write(
+      files.map(({ key }) => {
+        const uploadKey = this.uploadKeys.get(key) ?? randomUUID();
+        return { state: 'sending', key, since, at, uploadKey };
+      })
+    );
   }
 
   confirm(entries: Array<{ key: string; id: string }>): void {
@@ -86,9 +99,13 @@ export class UploadJournal {
 
   private apply(line: JournalLine): void {
     this.unconfirmed.delete(line.key);
-    if (line.state === 'sending')
-      this.unconfirmed.set(line.key, { since: line.since, at: line.at });
-    else if (line.state === 'sent') this.sent.set(line.key, line.id);
+    if (line.state === 'sending') {
+      this.unconfirmed.set(line.key, { since: line.since, at: line.at, uploadKey: line.uploadKey });
+      if (line.uploadKey) this.uploadKeys.set(line.key, line.uploadKey);
+    } else if (line.state === 'sent') {
+      this.sent.set(line.key, line.id);
+      this.uploadKeys.delete(line.key);
+    }
   }
 
   private write(lines: JournalLine[]): void {

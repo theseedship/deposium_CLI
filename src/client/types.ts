@@ -441,10 +441,36 @@ export interface BatchUploadResponse {
     name: string;
     status: string;
     file_id?: number | string;
+    /** Stored by an earlier request with the same key: not charged again. */
+    already_uploaded?: boolean;
     error?: string;
     code?: string;
   }>;
   created_at: string;
+}
+
+/** Where a file is between its upload and the moment a search finds it. */
+export type FileState = 'waiting' | 'indexing' | 'ready' | 'failed';
+
+/** Answer of `POST /api/v2/files/status`. */
+export interface FilesStatus {
+  files: Array<{
+    id: number | string;
+    name: string;
+    size: number;
+    pages: number;
+    space_id: string | null;
+    state: FileState;
+    doc_status: string;
+  }>;
+  missing_ids: string[];
+  /** What became of the uploads whose answer was lost. */
+  uploads: Array<{
+    upload_key: string;
+    state: 'stored' | 'in_progress' | 'unknown';
+    file_id?: number | string;
+  }>;
+  automatic_indexing: boolean;
 }
 
 /** Price of an upload, asked before sending it. */

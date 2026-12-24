@@ -2,7 +2,8 @@ import { spawn } from 'node:child_process';
 import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { waitUntilReady } from '../utils/upload-wait';
 import { UploadServer } from './helpers/upload-server';
 
 const home = vi.hoisted(() => ({ folder: '' }));
@@ -41,7 +42,7 @@ async function writeNotes(total: number): Promise<string[]> {
   return names;
 }
 
-async function send(options: { maxCostCents?: number } = {}) {
+async function send({ resend, ...options }: { maxCostCents?: number; resend?: boolean } = {}) {
   const { files } = await fingerprint((await collectFiles([docs])).files);
   const client = new MCPClient(url, 'key', { maxRetries: 0 });
   const journal = UploadJournal.open({ server: url });
@@ -51,6 +52,7 @@ async function send(options: { maxCostCents?: number } = {}) {
     ...options,
     sleep: async (ms: number) => void waits.push(ms),
   };
+  if (resend) return runUpload(files, run);
   const known = await stillOnServer(files, run);
   const settled = await settleUnconfirmed(files, run);
   const done = new Set([...known, ...settled].map(({ file }) => file.key));
@@ -302,6 +304,106 @@ test.skipIf(process.platform === 'win32')(
 );
 
 /** Three blank pages, without a cross-reference table: PDF.js rebuilds it. */
+describe('with a server that knows upload keys', () => {
+  beforeEach(() => {
+    server.knowsKeys = true;
+  });
+
+  test('a cut costs no waiting, no missing file and no double', async () => {
+    await writeNotes(25);
+    server.cutAfter = 4;
+    const outcome = await send();
+
+    expect(outcome.sent).toHaveLength(25);
+    expect(new Set(server.names()).size).toBe(25);
+    expect(server.documents).toHaveLength(25);
+    // Only the pause before a new attempt: no two minutes of silence to wait for.
+    expect(waits).toEqual([2_000]);
+    expect(outcome.costCents).toBe(25 * 12);
+  });
+
+  test('waits for the files a slow server is still storing, however long', async () => {
+    await writeNotes(10);
+    server.cutAfter = 3;
+    server.storesLater = 40;
+    const outcome = await send();
+
+    expect(outcome.sent).toHaveLength(10);
+    expect(server.documents).toHaveLength(10);
+    expect(server.uploads).toHaveLength(1);
+    expect(server.balance).toBe(100_000 - 10 * 12);
+  });
+
+  test('keeps the key of a lost file through a refusal, and gives a new one to --resend', async () => {
+    await writeNotes(1);
+    server.replies.push({ status: 502, body: '' }, { status: 429, body: { error: 'slow down' } });
+    await send();
+
+    const keys = server.uploads.map(({ files }) => files[0].upload_key);
+    expect(keys).toHaveLength(3);
+    // The lost request may still arrive after the refusal: one key, one copy.
+    expect(new Set(keys).size).toBe(1);
+    expect(server.documents).toHaveLength(1);
+
+    await send({ resend: true });
+    expect(server.uploads.at(-1)?.files[0].upload_key).not.toBe(keys[0]);
+    expect(server.documents).toHaveLength(2);
+  });
+
+  test('reports the files still being stored when the limit is reached', async () => {
+    const [kept, busy] = await writeNotes(2);
+    server.replies.push({
+      status: 200,
+      body: {
+        batch_id: 'b',
+        status: 'completed',
+        total_cost_cents: 0,
+        files: [
+          { name: kept, status: 'uploaded', file_id: 7, already_uploaded: true },
+          { name: busy, status: 'pending', code: 'UPLOAD_IN_PROGRESS' },
+        ],
+      },
+    });
+    const outcome = await send({ maxCostCents: 12 });
+    expect(outcome.sent.map(({ id }) => id)).toEqual(['7']);
+    expect(outcome.notSent.map(({ name }) => name)).toEqual([busy]);
+    expect(outcome.stopped?.reason).toBe('budget');
+  });
+
+  test('compares names and sizes when the server has forgotten the keys', async () => {
+    const [name] = await writeNotes(1);
+    const { files } = await fingerprint((await collectFiles([docs])).files);
+    const monthAgo = Date.now() - 31 * 24 * 3_600_000;
+    vi.spyOn(Date, 'now').mockReturnValueOnce(monthAgo);
+    UploadJournal.open({ server: url }).sending(files, undefined);
+    server.documents.push({
+      ...{ id: 1, file_name: name, size: files[0].size, space_id: null, folder_id: null },
+      ...{ doc_status: 'completed', created_at: new Date(monthAgo).toISOString() },
+    });
+
+    await send();
+    expect(server.uploads).toEqual([]);
+    expect(server.statusRequests).toBe(0);
+  });
+
+  test('comes back to a file the server says it is still storing', async () => {
+    await writeNotes(2);
+    server.replies.push({
+      status: 207,
+      body: {
+        batch_id: 'b',
+        status: 'failed',
+        total_cost_cents: 0,
+        files: [0, 1].map((n) => ({ name: `${n}`, status: 'pending', code: 'UPLOAD_IN_PROGRESS' })),
+      },
+    });
+    const outcome = await send();
+    expect(outcome.failed).toEqual([]);
+    expect(outcome.sent).toHaveLength(2);
+    expect(server.documents).toHaveLength(2);
+  });
+});
+
 const PDF = `%PDF-1.4
 1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
 2 0 obj<</Type/Pages/Count 3/Kids[3 0 R 4 0 R 5 0 R]>>endobj
@@ -380,3 +482,104 @@ test('upload-batch still works, and does without a price from an older server', 
   expect(stdout).toContain('2 file(s) sent');
   expect(stdout).toContain('does not give it before');
 }, 30_000);
+
+describe('waiting for the end of the indexing', () => {
+  beforeEach(() => {
+    server.knowsKeys = true;
+  });
+
+  test('upload --wait ends when every file is ready, and says which one failed', async () => {
+    await writeNotes(3);
+    for (const id of ['1', '2', '3']) server.states.set(id, 'waiting');
+    server.onStatus = () => {
+      if (server.statusRequests !== 2) return;
+      server.states.delete('1');
+      server.states.delete('2');
+      server.states.set('3', 'failed');
+    };
+    const sent = await cli('files', 'upload', docs, '--wait', '--format', 'json');
+    expect(sent.code).toBe(1);
+    const { indexing } = JSON.parse(sent.stdout);
+    expect(indexing.files.map(({ state }: { state: string }) => state)).toEqual([
+      'ready',
+      'ready',
+      'failed',
+    ]);
+
+    // The same command again sends nothing, and looks at the same files.
+    server.states.clear();
+    const again = await cli('files', 'upload', docs, '--wait');
+    expect(again).toMatchObject({ code: 0 });
+    expect(again.stdout).toContain('3 file(s) indexed');
+    expect(server.uploads).toHaveLength(1);
+  }, 40_000);
+
+  test('does not wait for an indexing that will not start', async () => {
+    await writeNotes(1);
+    server.states.set('1', 'waiting');
+    server.automaticIndexing = false;
+    const { code, stdout } = await cli('files', 'upload', docs, '--wait');
+    expect(code).toBe(1);
+    expect(stdout).toContain('1 file(s) sent');
+    expect(stdout).toContain('automatic indexing is off');
+  }, 30_000);
+
+  test('gives the IDs of the sent files even when the server cannot say their state', async () => {
+    await writeNotes(1);
+    server.knowsKeys = false;
+    const { code, stdout, stderr } = await cli(
+      ...['files', 'upload', docs, '--wait', '--format', 'json']
+    );
+    expect(code).toBe(1);
+    expect(JSON.parse(stdout).sent).toHaveLength(1);
+    expect(stderr).toContain('older version');
+  }, 30_000);
+
+  test('files status reads several files at once', async () => {
+    await writeNotes(2);
+    await send();
+    server.states.set('2', 'indexing');
+    server.statusRequests = 0;
+    const seen = await cli('files', 'status', '1', '002', '2');
+    expect(seen.code).toBe(0);
+    expect(seen.stdout).toContain('being indexed');
+    expect(server.statusRequests).toBe(1);
+
+    const missing = await cli('files', 'status', '1', '99', '--format', 'json');
+    expect(missing.code).toBe(1);
+    expect(JSON.parse(missing.stdout).missing_ids).toEqual(['99']);
+
+    const wrong = await cli('files', 'status', 'note.md');
+    expect(wrong.code).toBe(1);
+    expect(wrong.stderr + wrong.stdout).toContain('Not a document ID: note.md');
+  }, 40_000);
+
+  test('stops after the given time, and asks only for the files not ready', async () => {
+    const asked: string[][] = [];
+    const file = (id: string, state: 'ready' | 'indexing') => ({
+      ...{ id, name: `${id}.md`, size: 1, pages: 1, space_id: null, state, doc_status: state },
+    });
+    let time = 0;
+    const outcome = await waitUntilReady(
+      {
+        filesStatus: async ({ ids = [] }) => {
+          asked.push(ids);
+          return {
+            files: ids.map((id) => file(id, id === '1' ? 'ready' : 'indexing')),
+            missing_ids: [],
+            uploads: [],
+            automatic_indexing: true,
+          };
+        },
+      },
+      ['1', '2'],
+      { timeoutMs: 20_000, now: () => time, sleep: async (ms) => void (time += ms) }
+    );
+    expect(outcome.stopped).toBe('timeout');
+    expect(outcome.files.map(({ state }) => state)).toEqual(['ready', 'indexing']);
+    expect(asked[0]).toEqual(['1', '2']);
+    expect(asked.slice(1).every((ids) => ids.join() === '2')).toBe(true);
+    // The whole time is used, and the state is read one last time at the end.
+    expect(time).toBe(20_000);
+  });
+});

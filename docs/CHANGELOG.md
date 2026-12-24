@@ -1,5 +1,18 @@
 # Changelog
 
+## 3.4.0 — Know when files can be searched, and never pay twice
+
+### Added
+
+- `files upload --wait` ends when the files are indexed and a search finds them. `--wait-timeout` sets the longest wait, 60 minutes by default.
+- `files status` gives the state of several files at once. It takes `--wait` too.
+
+### Changed
+
+- After a cut, the CLI asks the server which files it kept. It no longer waits two minutes to guess.
+- Each upload has its own name. If the server was still storing a file when the connection dropped, sending it again creates no copy and no second charge. The app at `app.deposium.ai` supports this. An older self-hosted server keeps the former check.
+- `files upload --format json` adds `indexing` with `--wait`.
+
 ## 3.3.0 — Send whole folders, and continue after a cut
 
 ### Added

@@ -71,19 +71,11 @@ SPACE_ID=$(deposium space create "Q1 Reports" \
   --description "Quarterly financial reports" \
   --format json --silent | jq -r '.id')
 
-# 2. Bulk-upload the source documents
-deposium files upload "./reports/*.pdf" --space "$SPACE_ID"
+# 2. Send the documents and wait until they are indexed.
+#    The exit code is 1 when a file was refused, not sent or not indexed.
+deposium files upload "./reports/*.pdf" --space "$SPACE_ID" --yes --wait || exit 1
 
-# 3. Verify ingestion succeeded
-deposium files list --space "$SPACE_ID" --format json --silent \
-  | jq '[.[] | {id, file_name, doc_status}]'
-
-# 4. Sanity-check one document was processed
-DOC_ID=$(deposium files list --space "$SPACE_ID" --limit 1 \
-  --format json --silent | jq -r '.[0].id')
-deposium files check "$DOC_ID"
-
-# 5. Run a smoke search to confirm the corpus is queryable
+# 3. Run a smoke search to confirm the corpus is queryable
 deposium search "executive summary" --space "$SPACE_ID" --top-k 3
 ```
 

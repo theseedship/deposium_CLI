@@ -32,6 +32,14 @@ import {
   type UploadOutcome,
   type UploadProgress,
 } from '../utils/upload-run';
+import type { WaitOutcome } from '../utils/upload-wait';
+import {
+  addWaitOptions,
+  allReady,
+  printWaitOutcome,
+  waitToJson,
+  waitWithProgress,
+} from './files-status';
 
 export interface UploadOptions {
   space?: string;
@@ -41,6 +49,9 @@ export interface UploadOptions {
   resend?: boolean;
   dryRun?: boolean;
   yes?: boolean;
+  /** Wait for the end of the indexing, at most `waitTimeout` minutes. */
+  wait?: boolean;
+  waitTimeout?: number;
   format?: string;
 }
 
@@ -167,7 +178,8 @@ async function makePlan(
   return { spaceId: destination.spaceId, toSend, alreadySent, skipped };
 }
 
-function printOutcome({ sent, failed, notSent, stopped, costCents }: UploadOutcome): void {
+function printOutcome(outcome: UploadOutcome, waits: boolean): void {
+  const { sent, failed, notSent, stopped, costCents } = outcome;
   if (sent.length)
     console.log(
       chalk.green(tr('\n✅ {0} file(s) sent, {1}', count(sent.length), euros(costCents)))
@@ -190,15 +202,21 @@ function printOutcome({ sent, failed, notSent, stopped, costCents }: UploadOutco
       tr('   Run the same command again to continue. Files already sent are not sent twice.')
     );
   }
-  if (sent.length)
+  if (sent.length && !waits)
     console.log(
       chalk.gray(
-        tr('\n   A document can be searched once "deposium files list" shows it as completed.\n')
+        tr(
+          '\n   A file can be searched once it is indexed. To wait for it, run the same command with --wait.\n'
+        )
       )
     );
 }
 
-function toJson(plan: UploadPlan, outcome?: UploadOutcome): Record<string, unknown> {
+function toJson(
+  plan: UploadPlan,
+  outcome?: UploadOutcome,
+  indexing?: WaitOutcome
+): Record<string, unknown> {
   const reference = ({ file, id }: SentFile): object => ({ path: file.path, file_id: id });
   return {
     space_id: plan.spaceId ?? null,
@@ -215,6 +233,7 @@ function toJson(plan: UploadPlan, outcome?: UploadOutcome): Record<string, unkno
       : { to_send: plan.toSend.map(({ path, size, pages }) => ({ path, size, pages })) }),
     already_sent: plan.alreadySent.map(reference),
     skipped: plan.skipped,
+    ...(indexing && { indexing: waitToJson(indexing) }),
   };
 }
 
@@ -275,9 +294,22 @@ async function finish(
   const outcome: UploadOutcome = plan.toSend.length
     ? await sendWithProgress(plan, client, journal, options)
     : { sent: [], failed: [], notSent: [], costCents: 0, pages: 0 };
-  if (json) formatOutput(toJson(plan, outcome), 'json');
-  else printOutcome(outcome);
+  if (!json) printOutcome(outcome, options.wait === true);
   if (outcome.failed.length || outcome.stopped) process.exitCode = 1;
+
+  // Those of an earlier run too: the same command again continues to wait.
+  const ids = [...plan.alreadySent, ...outcome.sent].map(({ id }) => id);
+  let indexing: WaitOutcome | undefined;
+  try {
+    if (options.wait && ids.length)
+      indexing = await waitWithProgress(client, ids, { waitTimeout: options.waitTimeout, json });
+  } finally {
+    // The files are sent and paid: their IDs are given even if the wait fails.
+    if (json) formatOutput(toJson(plan, outcome, indexing), 'json');
+  }
+  if (!indexing) return;
+  if (!json) printWaitOutcome(indexing);
+  if (!allReady(indexing)) process.exitCode = 1;
 }
 
 /** Shared by `files upload` and `upload-batch`, its former name. */
@@ -311,7 +343,7 @@ export async function uploadFiles(
   }
 }
 
-export const filesUploadCommand = new Command('upload')
+export const filesUploadCommand = addWaitOptions(new Command('upload'))
   .alias('add')
   .description('Send files or whole folders; run it again to continue after a cut')
   .argument('<paths...>', 'Files, folders or patterns (e.g. ./docs "./notes/*.md")')
