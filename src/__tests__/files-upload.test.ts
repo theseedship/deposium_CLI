@@ -370,6 +370,22 @@ describe('with a server that knows upload keys', () => {
     expect(outcome.stopped?.reason).toBe('budget');
   });
 
+  test('compares names and sizes when the server has forgotten the keys', async () => {
+    const [name] = await writeNotes(1);
+    const { files } = await fingerprint((await collectFiles([docs])).files);
+    const monthAgo = Date.now() - 31 * 24 * 3_600_000;
+    vi.spyOn(Date, 'now').mockReturnValueOnce(monthAgo);
+    UploadJournal.open({ server: url }).sending(files, undefined);
+    server.documents.push({
+      ...{ id: 1, file_name: name, size: files[0].size, space_id: null, folder_id: null },
+      ...{ doc_status: 'completed', created_at: new Date(monthAgo).toISOString() },
+    });
+
+    await send();
+    expect(server.uploads).toEqual([]);
+    expect(server.statusRequests).toBe(0);
+  });
+
   test('comes back to a file the server says it is still storing', async () => {
     await writeNotes(2);
     server.replies.push({

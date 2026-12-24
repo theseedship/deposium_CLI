@@ -36,6 +36,8 @@ const QUIET_CHECKS = 8;
 /** Files refused in a row before giving up: the problem is not the files. */
 const MAX_REFUSED_IN_A_ROW = 20;
 
+/** The server remembers a key for thirty days: ask earlier, never later. */
+const KEY_REMEMBERED_MS = 29 * 24 * 3_600_000;
 /** Keys asked in one request. */
 const KEYS_PER_REQUEST = 100;
 /** Time between two questions about a file the server is still storing. */
@@ -146,7 +148,7 @@ async function findStored(
 /**
  * Ask the server about the keys of these files, and wait for those it is still
  * storing. `undefined` when it cannot say: an older server, or files that left
- * without a key.
+ * without a key or too long ago.
  */
 async function askByKey(
   files: PreparedFile[],
@@ -154,9 +156,9 @@ async function askByKey(
 ): Promise<SentFile[] | undefined> {
   const waiting = new Map<string, PreparedFile>();
   for (const file of files) {
-    const key = journal.unconfirmed.get(file.key)?.uploadKey;
-    if (!key) return undefined;
-    waiting.set(key, file);
+    const left = journal.unconfirmed.get(file.key);
+    if (!left?.uploadKey || Date.now() - left.at > KEY_REMEMBERED_MS) return undefined;
+    waiting.set(left.uploadKey, file);
   }
   const stored: SentFile[] = [];
   for (;;) {
