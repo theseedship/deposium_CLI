@@ -99,7 +99,9 @@ const program = new Command();
 
 program
   .name('deposium')
-  .description('🚀 Deposium CLI\nDocument search, graph queries, and AI workflows via Deposium API')
+  .description(
+    'Send your documents to Deposium, search them and ask questions, from a terminal or a script'
+  )
   .version(pkg.version)
   .option('--lang <language>', 'Use fr or en for this invocation without saving it')
   .option('--no-update', 'Skip the interactive startup update check')
@@ -121,7 +123,7 @@ program.addCommand(searchCommand);
 program.commandsGroup('Spaces and documents:');
 program.addCommand(spaceCommand);
 program.addCommand(filesCommand);
-program.addCommand(uploadBatchCommand);
+program.addCommand(uploadBatchCommand, { hidden: true });
 program.addCommand(corpusCommand);
 
 program.commandsGroup('Scripts and integrations:');
@@ -129,24 +131,32 @@ program.addCommand(callCommand);
 program.addCommand(toolsCommand);
 program.addCommand(mcpCommand);
 
-program.commandsGroup('Advanced analysis:');
+program.commandsGroup('Explore:');
 program.addCommand(graphCommand);
-program.addCommand(intelligenceCommand);
-program.addCommand(compoundCommand);
 program.addCommand(mermaidCommand);
-program.addCommand(evaluateCommand);
-program.addCommand(dspyCommand);
-program.addCommand(queryHistoryCommand);
-program.addCommand(validateCommand);
-program.addCommand(temporalAssertionCommand);
+program.addCommand(compoundCommand);
 
-// Still callable, but the server reserves or disables them, or answers a page that
-// only an MCP app host can display.
-program.addCommand(leanragCommand, { hidden: true });
-program.addCommand(benchmarkCommand, { hidden: true });
-program.addCommand(uiCommand, { hidden: true });
-program.addCommand(logsCommand, { hidden: true });
-program.addCommand(duckdbCommand, { hidden: true });
+// Still callable, but not for daily use: they show how the server works inside,
+// or the server reserves them, or only an MCP app host can display the answer.
+for (const command of [
+  intelligenceCommand,
+  evaluateCommand,
+  queryHistoryCommand,
+  validateCommand,
+  temporalAssertionCommand,
+  dspyCommand,
+  leanragCommand,
+  benchmarkCommand,
+  uiCommand,
+  logsCommand,
+  duckdbCommand,
+])
+  program.addCommand(command, { hidden: true });
+program.addHelpText('after', () =>
+  tr(
+    '\nStart here:\n  deposium                          Open the menu\n  deposium auth status              See what your key can do\n  deposium files upload ./folder    Send a folder: price first, then a confirmation\n\nDiagnostics, for support: intelligence, evaluate, query-history, validate, temporal-assertion'
+  )
+);
 
 program.commandsGroup('Account and settings:');
 program.addCommand(authCommand);
@@ -157,7 +167,7 @@ program.addCommand(healthCommand);
 program
   .command('interactive')
   .alias('i')
-  .description('Start interactive mode (REPL)')
+  .description('Open the menu, as deposium alone does')
   .action(openInteractiveMenu);
 
 configureDefaultAction(program, openInteractiveMenu);
@@ -165,7 +175,7 @@ configureDefaultAction(program, openInteractiveMenu);
 // Interactive mode
 async function openInteractiveMenu(): Promise<void> {
   const { startInteractive } = await import('./interactive.js');
-  await startInteractive();
+  await startInteractive(pkg.version);
 }
 
 async function runCli(): Promise<void> {

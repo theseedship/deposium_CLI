@@ -13,13 +13,13 @@ import {
   divider,
   formatOutput,
 } from './src/utils/formatter';
-import { createWelcomeBanner } from './src/utils/branding';
+import { brandTitle, drawHome, logoFor } from './src/utils/branding';
 
 function demo() {
   console.clear();
 
   // Demo 1: Title Box
-  console.log(createWelcomeBanner());
+  console.log(drawHome(logoFor(120, 50), [brandTitle('demo')]).join('\n'));
   console.log(createTitleBox('UI DEMO', 'Synthetic data · No server calls'));
 
   // Demo 2: Info Boxes

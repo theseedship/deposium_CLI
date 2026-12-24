@@ -80,12 +80,12 @@ indexed in a normal time.
 
 **Check:** a 100 MB file is sent, and memory use stays flat.
 
-## 6. Daily management (3.5.0)
+## 6. Daily management
 
-- [ ] `space delete`, with the name typed as confirmation.
-- [ ] `space members`: list, add, change a role, remove.
-- [ ] Completion with Tab for bash, zsh, fish and PowerShell.
-- [ ] Profiles: several servers or accounts, chosen with `--profile`.
+Shipped in 3.5.0: a home with the key in use and its rights, imports from the menu with a
+report and progress bars, readable keys, revocation by name.
+
+Left: delete a space, manage its members, several saved accounts.
 
 ## 7. Download
 

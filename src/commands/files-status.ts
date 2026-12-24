@@ -11,7 +11,9 @@ import type { FileState } from '../client/types';
 import { initializeCommand, isJson, withErrorHandling } from '../utils/command-helpers';
 import { formatOutput } from '../utils/formatter';
 import { tr } from '../utils/i18n';
+import { progressBar, timeLeft } from '../utils/progress-bar';
 import { terminalText } from '../utils/terminal-text';
+import { secondsPerFile } from '../utils/upload-pace';
 import {
   readFilesState,
   waitUntilReady,
@@ -51,11 +53,18 @@ export function addWaitOptions(command: Command): Command {
     );
 }
 
-function describeState({ files, missing }: FilesState): string {
+/** Files ready before the wait started say nothing about the pace. */
+function describeState({ files, missing }: FilesState, before: number, elapsedMs: number): string {
   const total = files.length + missing.length;
   const failed = inState(files, 'failed').length;
-  const done = tr('Indexing… {0} of {1} files ready', inState(files, 'ready').length, total);
-  return failed ? `${done}, ${tr('{0} failed', failed)}` : done;
+  const settled = inState(files, 'ready').length + failed + missing.length;
+  const left = timeLeft(settled - before, total - before, elapsedMs, secondsPerFile());
+  const details = [
+    tr('{0} of {1} files ready', inState(files, 'ready').length, total),
+    ...(failed ? [tr('{0} failed', failed)] : []),
+    ...(left ? [left] : []),
+  ];
+  return [tr('Indexing'), progressBar(settled, total), details.join(', ')].join('  ');
 }
 
 /** Wait for these files, with a line that moves. Ctrl+C stops the wait, not the indexing. */
@@ -64,6 +73,8 @@ export async function waitWithProgress(
   ids: string[],
   options: { waitTimeout?: number; json: boolean }
 ): Promise<WaitOutcome> {
+  const started = Date.now();
+  let before: number | undefined;
   const spinner = ora({ isSilent: options.json }).start(tr('Indexing…'));
   const interrupted = (): void => {
     spinner.stop();
@@ -75,7 +86,10 @@ export async function waitWithProgress(
     return await waitUntilReady(client, ids, {
       timeoutMs: (options.waitTimeout ?? DEFAULT_WAIT_MINUTES) * 60_000,
       onProgress: (state) => {
-        spinner.text = describeState(state);
+        before ??=
+          state.files.filter(({ state: now }) => now === 'ready' || now === 'failed').length +
+          state.missing.length;
+        spinner.text = describeState(state, before, Date.now() - started);
       },
     });
   } finally {
@@ -114,6 +128,17 @@ export const waitToJson = ({ files, missing, stopped }: WaitOutcome): Record<str
   stopped: stopped ?? null,
 });
 
+export function printFilesState(files: FileStatus[], format: string): void {
+  const labels = stateLabels();
+  const rows = files.map((file) => ({
+    ID: file.id,
+    [tr('Name')]: file.name,
+    [tr('State')]: labels[file.state],
+    [tr('Pages')]: file.pages,
+  }));
+  formatOutput(rows, format);
+}
+
 interface StatusOptions {
   wait?: boolean;
   waitTimeout?: number;
@@ -134,16 +159,7 @@ async function showStatus(ids: string[], options: StatusOptions): Promise<void> 
   if (options.wait ? !allReady(state) : state.missing.length) process.exitCode = 1;
 
   if (json) return formatOutput(waitToJson(state), 'json');
-  if (state.files.length) {
-    const labels = stateLabels();
-    const rows = state.files.map((file) => ({
-      ID: file.id,
-      [tr('Name')]: file.name,
-      [tr('State')]: labels[file.state],
-      [tr('Pages')]: file.pages,
-    }));
-    formatOutput(rows, options.format);
-  }
+  if (state.files.length) printFilesState(state.files, options.format);
   if (options.wait) printWaitOutcome(state);
   else if (state.missing.length)
     console.log(chalk.yellow(tr('\n⚠️  Not found: {0}', state.missing.join(', '))));

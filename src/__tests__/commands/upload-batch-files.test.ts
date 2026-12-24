@@ -28,6 +28,15 @@ vi.mock('../../utils/command-helpers', async (original) => ({
 import { uploadBatchCommand } from '../../commands/upload-batch';
 import { collectFiles } from '../../utils/upload-files';
 
+const PDF = `%PDF-1.4
+1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
+2 0 obj<</Type/Pages/Count 3/Kids[3 0 R 4 0 R 5 0 R]>>endobj
+3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 9 9]>>endobj
+4 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 9 9]>>endobj
+5 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 9 9]>>endobj
+trailer<</Root 1 0 R>>
+%%EOF`;
+
 let fixture: string | undefined;
 afterEach(async () => {
   vi.restoreAllMocks();
@@ -42,8 +51,8 @@ it('recursively matches real PDF files, including paths with spaces, and exclude
   await mkdir(path.join(fixture, 'directory.pdf'));
   const first = path.join(fixture, 'first.pdf');
   const second = path.join(nested, 'second.pdf');
-  await writeFile(first, 'first fixture');
-  await writeFile(second, 'second fixture');
+  await writeFile(first, `${PDF}% first`);
+  await writeFile(second, `${PDF}% second`);
   await writeFile(path.join(fixture, 'excluded.txt'), 'not a PDF match');
   upload.mockResolvedValue({
     batch_id: 'fixture',

@@ -326,6 +326,12 @@ export class MCPClient {
         requestId
       );
       if (shouldThrow && errorToThrow) throw errorToThrow;
+      // What the app says when it cannot reach its MCP server, for example
+      // during the minute an update takes.
+      if (/"(message|error)":"fetch failed"/.test(JSON.stringify(result.content)))
+        throw new Error(
+          tr('The Deposium server is restarting or unreachable. Try again in a minute.')
+        );
       return result;
     }
 

@@ -35,7 +35,7 @@ vi.mock('inquirer', () => ({
   },
 }));
 
-import { apiKeysCommand } from '../../commands/api-keys';
+import { apiKeysCommand, findKey, printKeys } from '../../commands/api-keys';
 import inquirer from 'inquirer';
 
 const SAMPLE_KEYS = [
@@ -77,7 +77,7 @@ describe('api-keys command', () => {
 
   it('registers list + create + delete + rotate + usage', () => {
     const names = apiKeysCommand.commands.map((c) => c.name());
-    expect(names).toEqual(expect.arrayContaining(['list', 'create', 'delete', 'rotate', 'usage']));
+    expect(names).toEqual(expect.arrayContaining(['list', 'create', 'revoke', 'rotate', 'usage']));
   });
 
   // ============================================================================
@@ -217,7 +217,29 @@ describe('api-keys command', () => {
   // ============================================================================
   // delete
   // ============================================================================
-  describe('delete', () => {
+  describe('revoke', () => {
+    const keys = [
+      { id: 'k1', name: 'Laptop', key_prefix: 'dep_live_a', scopes: ['read'], is_active: true },
+      { id: 'k2', name: 'Server', key_prefix: 'dep_live_b', scopes: ['admin'], is_active: true },
+      { id: 'k3', name: 'Laptop', key_prefix: 'dep_live_c', scopes: ['read'], is_active: false },
+    ];
+    beforeEach(() => mockListApiKeys.mockResolvedValue(keys));
+
+    it('takes the name of an active key, and refuses an unknown one', async () => {
+      await apiKeysCommand.parseAsync(['node', 'test', 'revoke', 'Laptop', '--yes', '--silent']);
+      expect(mockDeleteApiKey).toHaveBeenCalledExactlyOnceWith('k1');
+      expect(() => findKey(keys as never, 'Nothing')).toThrow('Key not found');
+    });
+
+    it('shows the rights and the key in use, and hides the revoked ones', () => {
+      printKeys(keys as never, 'dep_live_bSECRET');
+      const shown = consoleLogSpy.mock.calls.flat().map(String).join('\n');
+      expect(shown).toMatch(/●.*Server.*full access/);
+      expect(shown).toContain('read only');
+      expect(shown).toContain('1 revoked or expired');
+      expect(shown).not.toContain('SECRET');
+    });
+
     it('with --yes skips prompt', async () => {
       mockDeleteApiKey.mockResolvedValue({ ok: true });
       await apiKeysCommand.parseAsync(['node', 'test', 'delete', 'k1', '--yes', '--silent']);
@@ -239,7 +261,7 @@ describe('api-keys command', () => {
       expect(mockDeleteApiKey).not.toHaveBeenCalled();
     });
 
-    it('aliased as `rm`', async () => {
+    it('keeps its former names `delete` and `rm`', async () => {
       mockDeleteApiKey.mockResolvedValue({ ok: true });
       await apiKeysCommand.parseAsync(['node', 'test', 'rm', 'k1', '--yes', '--silent']);
       expect(mockDeleteApiKey).toHaveBeenCalled();

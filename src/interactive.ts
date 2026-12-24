@@ -16,23 +16,55 @@ import type { DeposiumConfig } from './utils/config';
 import { openSettings } from './utils/settings';
 import { verifiedCliContext, printCliContext } from './utils/preferences';
 import { browseToolCatalogue } from './utils/tool-catalogue';
-import { createWelcomeBanner } from './utils/branding';
+import { openHome } from './utils/home';
+import { openKeys } from './utils/menu-keys';
+import { pickFolder } from './utils/pick-folder';
+import { readFilesState } from './utils/upload-wait';
+import { uploadFiles } from './commands/files-upload';
+import { printFilesState } from './commands/files-status';
 
 /** Public terminal operations. Internal routers and database administration are not menu actions. */
 export const MAIN_OPERATIONS = [
-  { name: 'Chat — ask questions about documents in one space', value: 'chat', icon: '💬' },
-  { name: 'Search — find passages in one space', value: 'search', icon: '🔎' },
-  { name: 'Corpus statistics — documents and indexing state', value: 'corpus', icon: '📊' },
-  { name: 'Health — check the connected service', value: 'health', icon: '🩺' },
-  { name: 'Tools — reference for MCP clients and API integrations', value: 'tools', icon: '🧰' },
-  { name: 'Settings — language and default space', value: 'settings', icon: '⚙️' },
   {
-    name: 'Advanced — reasoning, query diagnostics and MCP resources',
+    group: 'Documents',
+    name: 'Ask — questions about the documents of a space',
+    value: 'chat',
+    icon: '💬',
+  },
+  { group: 'Documents', name: 'Search — find passages in a space', value: 'search', icon: '🔎' },
+  {
+    group: 'Documents',
+    name: 'Import — send files or a whole folder',
+    value: 'import',
+    icon: '📤',
+  },
+  { group: 'Documents', name: 'My files — are they indexed?', value: 'files', icon: '📄' },
+  { group: 'Account', name: 'API key — what it can do, change, revoke', value: 'keys', icon: '🔑' },
+  {
+    group: 'Account',
+    name: 'Settings — language and default space',
+    value: 'settings',
+    icon: '🔧',
+  },
+  {
+    group: 'More',
+    name: 'Explore — statistics, relations, general AI',
     value: 'advanced',
     icon: '🧭',
   },
-  { name: 'Exit', value: 'exit', icon: '↩' },
+  { group: 'More', name: 'Exit', value: 'exit', icon: '👋' },
 ];
+
+function mainChoices(): Array<
+  { name: string; value: string } | InstanceType<typeof inquirer.Separator>
+> {
+  return MAIN_OPERATIONS.flatMap(({ group, name, value, icon }, index) => [
+    ...(group === MAIN_OPERATIONS[index - 1]?.group
+      ? []
+      : [new inquirer.Separator(chalk.gray(`── ${tr(group)}`))]),
+    { value, name: `${icon}  ${tr(name)}` },
+  ]);
+}
 
 /** Select an authorized named space, using the configured default only as a picker preference.
  * Throws on catalogue failure or an inaccessible explicit selection; never broadens scope.
@@ -42,13 +74,13 @@ export async function interactiveScope(client: MCPClient, config: DeposiumConfig
     client,
     {
       initialSpace: config.defaultSpace === 'default' ? undefined : config.defaultSpace,
-      promptMessage: 'Choose an accessible space:',
+      promptMessage: tr('Choose an accessible space:'),
     },
     true
   );
   console.log(chalk.cyan(tr('Space: {0}', selected.label)));
   // The authenticated server resolves the tenant; an ID is never fabricated here.
-  return { space_id: selected.spaceIds[0] };
+  return { space_id: selected.spaceIds[0], label: selected.label };
 }
 
 async function input(message: string): Promise<string> {
@@ -114,23 +146,13 @@ async function advanced(history: ChatHistory) {
       loop: false,
       message: tr('Advanced operation:'),
       choices: [
-        {
-          name: tr('General AI (Compound) — no document space selected'),
-          value: 'compound',
-        },
-        {
-          name: tr(
-            'Query intent — inspect how a question would be classified (does not analyze documents)'
-          ),
-          value: 'intent',
-        },
-        { name: tr('Graph components — connected groups in one space'), value: 'components' },
-        { name: tr('Graph relations — what is linked to an entity'), value: 'neighbors' },
-        { name: tr('MCP app resources — requires a compatible UI host'), value: 'resources' },
-        {
-          name: tr('Command reference — purpose and requirements of other commands'),
-          value: 'reference',
-        },
+        { name: tr('Statistics — documents of a space and their state'), value: 'corpus' },
+        { name: tr('Relations — what is linked to a name'), value: 'neighbors' },
+        { name: tr('Groups — names linked together in a space'), value: 'components' },
+        { name: tr('General AI — without your documents, with the web'), value: 'compound' },
+        { name: tr('Server health'), value: 'health' },
+        { name: tr('Tools for developers (MCP)'), value: 'tools' },
+        { name: tr('All commands'), value: 'reference' },
         { name: tr('Back'), value: 'back' },
       ],
     },
@@ -139,9 +161,6 @@ async function advanced(history: ChatHistory) {
   if (action === 'reference') {
     console.log(tr('Run deposium <command> --help for arguments and prerequisites.'));
     console.log('https://docs.deposium.ai/cli/');
-    console.log(
-      tr('Server-internal routers and database administration are not public terminal operations.')
-    );
     return;
   }
   const { client, config } = await initializeCommand();
@@ -153,13 +172,6 @@ async function advanced(history: ChatHistory) {
       )
     );
     await interactiveCompound(client, history, await input(tr('Question:')));
-  } else if (action === 'intent') {
-    console.log(
-      tr(
-        'Classifies your question and suggests search parameters; it does not summarize your documents.'
-      )
-    );
-    await showTool(client, 'smart_analyze', { query_text: await input('Question to classify:') });
   } else if (action === 'components' || action === 'neighbors') {
     const scope = await interactiveScope(client, config);
     const operation = action === 'neighbors' ? 'neighbors' : 'components';
@@ -172,46 +184,62 @@ async function advanced(history: ChatHistory) {
     );
     checkEntitiesFound(answer);
     printGraph(operation, answer);
-  } else if (action === 'resources') {
-    const { resource } = await inquirer.prompt<{ resource: string }>([
-      {
-        type: 'select',
-        name: 'resource',
-        pageSize: menuPageSize(3),
-        loop: false,
-        message: tr('Resource to inspect (no browser is opened):'),
-        choices: [
-          { name: tr('Dashboard resource'), value: 'ui_show_dashboard' },
-          { name: tr('Health resource'), value: 'ui_show_health' },
-          { name: tr('Tools explorer resource'), value: 'ui_show_tools' },
-        ],
-      },
-    ]);
-    await showTool(client, resource, {});
-  }
+  } else if (action === 'corpus') {
+    const scope = await interactiveScope(client, config);
+    const content = await readTool(client, ...corpusStatsRequest(scope.space_id));
+    formatOutput(corpusCounts(content));
+  } else if (action === 'health') {
+    formatOutput(await client.health(), 'table');
+    printCliContext(await verifiedCliContext(client, config));
+  } else if (action === 'tools') await browseToolCatalogue(client);
 }
 
-export async function startInteractive(): Promise<void> {
-  console.log(createWelcomeBanner());
+/** Choose a folder, see what will be sent and its price, confirm, follow the progress. */
+async function importFiles(client: MCPClient, config: DeposiumConfig): Promise<void> {
+  const source = await pickFolder();
+  if (!source) return;
+  const scope = await interactiveScope(client, config);
+  await uploadFiles(
+    // As it is: a folder may be called "reports [2026]".
+    [source],
+    { confirm: true, wait: true, spaceName: scope.label, format: 'text' },
+    scope.space_id
+  );
+  process.exitCode = 0;
+}
+
+async function showFiles(client: MCPClient): Promise<void> {
+  const { items } = await client.listDocuments({ limit: 20 });
+  if (!items.length) return console.log(chalk.yellow(tr('No document yet. Choose "Import".')));
+  const state = await readFilesState(
+    client,
+    items.map(({ id }) => String(id))
+  );
+  printFilesState(state.files, 'table');
+}
+
+export async function startInteractive(version = ''): Promise<void> {
+  await openHome(version);
   const history = new ChatHistory(10);
   while (true) {
     const { command } = await inquirer.prompt<{ command: string }>([
       {
         type: 'select',
         name: 'command',
-        pageSize: menuPageSize(MAIN_OPERATIONS.length),
+        pageSize: menuPageSize(MAIN_OPERATIONS.length + 3),
         loop: false,
         message: tr('Select an operation:'),
-        choices: MAIN_OPERATIONS.map((choice) => ({
-          ...choice,
-          name: `${choice.icon}  ${tr(choice.name)}`,
-        })),
+        choices: mainChoices(),
       },
     ]);
     if (command === 'exit') return;
     try {
       if (command === 'settings') {
         await openSettings();
+        continue;
+      }
+      if (command === 'keys') {
+        await openKeys();
         continue;
       }
       if (command === 'chat') {
@@ -227,20 +255,8 @@ export async function startInteractive(): Promise<void> {
         const scope = await interactiveScope(client, config);
         const query = await input(tr('Search for:'));
         await showTool(client, ...searchRequest(query, scope.space_id));
-      } else if (command === 'corpus') {
-        const scope = await interactiveScope(client, config);
-        console.log(
-          tr('Counts for the selected space; missing metrics are not assumed to be zero.')
-        );
-        const content = await readTool(client, ...corpusStatsRequest(scope.space_id));
-        formatOutput(corpusCounts(content));
-      } else if (command === 'health') {
-        // A returned HTTP response is not evidence that every service is healthy.
-        formatOutput(await client.health(), 'table');
-        printCliContext(await verifiedCliContext(client, config));
-      } else if (command === 'tools') {
-        await browseToolCatalogue(client);
-      }
+      } else if (command === 'import') await importFiles(client, config);
+      else if (command === 'files') await showFiles(client);
     } catch (error) {
       console.error(chalk.red(tr('Operation failed:')), getErrorMessage(error));
       console.error(

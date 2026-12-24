@@ -34,6 +34,9 @@ server can still require authentication again. To replace a stored key, run
 
 `auth login` saves the key, not a server URL. CLI `1.5.2` and newer connect to SaaS automatically unless an environment variable or older stored URL overrides the defaults. See the [configuration guide](../guides/configuration.md#which-url-does-the-cli-use).
 
+When a key is already saved, `login` offers to replace it. The former key is kept until the
+server accepts the new one.
+
 ### `logout`
 
 Remove stored credentials.
@@ -48,6 +51,8 @@ deposium auth logout
   clear.
 
 ### `status`
+
+Shows the server, the key in use, its name, its rights and its expiry.
 
 Check current authentication status.
 

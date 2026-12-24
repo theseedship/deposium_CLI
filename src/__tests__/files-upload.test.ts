@@ -13,8 +13,8 @@ vi.mock('../utils/config', async (original) => ({
 }));
 
 import { MCPClient } from '../client/mcp-client';
-import { totalSize } from '../commands/files-upload';
-import { collectFiles, countPages, fingerprint } from '../utils/upload-files';
+import { totalSize } from '../utils/upload-report';
+import { collectFiles, fingerprint, inspectFiles } from '../utils/upload-files';
 import { lockUploads, UploadJournal } from '../utils/upload-journal';
 import { runUpload, settleUnconfirmed, stillOnServer } from '../utils/upload-run';
 
@@ -419,14 +419,22 @@ test('a few short notes never read as 0 MB', () => {
   expect(totalSize([{ size: 1536 * 1024 }, { size: 1024 * 1024 }])).toMatch(/^2\.5\sMB$/);
 });
 
-test('counts the pages of a PDF, and leaves a damaged one to the server', async () => {
+test('opens each file: pages of a PDF, and what nobody can read is left out', async () => {
   await writeFile(path.join(docs, 'good.pdf'), PDF);
   await writeFile(path.join(docs, 'broken.pdf'), 'not a PDF');
+  await writeFile(path.join(docs, 'secret.docx'), Buffer.from('d0cf11e0a1b11ae1', 'hex'));
+  await writeFile(path.join(docs, 'renamed.xlsx'), 'a;b');
+  await writeFile(path.join(docs, 'letter.docx'), Buffer.from('504b0304', 'hex'));
   const { files } = await fingerprint((await collectFiles([docs])).files);
-  const counted = await countPages(files);
-  expect(counted.map(({ name, pages }) => [name, pages])).toEqual([
-    ['broken.pdf', undefined],
+  const { files: ready, skipped } = await inspectFiles(files);
+  expect(ready.map(({ name, pages }) => [name, pages])).toEqual([
     ['good.pdf', 3],
+    ['letter.docx', undefined],
+  ]);
+  expect(skipped.map((file) => [path.basename(file.path), file.reason])).toEqual([
+    ['broken.pdf', 'unreadable'],
+    ['renamed.xlsx', 'unreadable'],
+    ['secret.docx', 'protected'],
   ]);
 });
 

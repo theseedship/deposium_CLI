@@ -7,10 +7,19 @@ const { initializeCommand, openSettings, startChat, health } = vi.hoisted(() => 
   startChat: vi.fn(),
   health: vi.fn(),
 }));
-vi.mock('inquirer', () => ({ default: { prompt: vi.fn() } }));
+vi.mock('inquirer', () => ({
+  default: {
+    prompt: vi.fn(),
+    Separator: class {
+      type = 'separator';
+    },
+  },
+}));
+vi.mock('../utils/home', () => ({ openHome: vi.fn() }));
 vi.mock('../utils/command-helpers', () => ({
   initializeCommand,
   getErrorMessage: (error: Error) => error.message,
+  withErrorHandling: (action: unknown) => action,
 }));
 vi.mock('../utils/settings', () => ({ openSettings }));
 vi.mock('../chat', () => ({ startChat }));
@@ -74,7 +83,8 @@ test('advanced reference and back do not authenticate before an API operation is
 });
 test('an API operation still initializes and authenticates before calling the client', async () => {
   vi.mocked(inquirer.prompt)
-    .mockResolvedValueOnce({ command: 'health' })
+    .mockResolvedValueOnce({ command: 'advanced' })
+    .mockResolvedValueOnce({ action: 'health' })
     .mockResolvedValueOnce({ command: 'exit' });
   await startInteractive();
   expect(initializeCommand).toHaveBeenCalledOnce();

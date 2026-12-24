@@ -71,6 +71,13 @@ export const healthCommand = new Command('health')
 
       // First check server connectivity
       const health = await client.health();
+      // The app answers "ok" for itself, even when the server behind it is down.
+      if (health.mcp_backend && health.mcp_backend !== 'healthy') {
+        process.exitCode = 1;
+        console.error(
+          chalk.red(tr('The Deposium server is restarting or unreachable. Try again in a minute.'))
+        );
+      }
       if (options.context && !options.verbose) {
         const context = await verifiedCliContext(client, config);
         if (machineOutput) formatOutput({ health, context }, 'json');

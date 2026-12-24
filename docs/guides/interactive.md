@@ -13,41 +13,37 @@ Without a terminal, bare `deposium` prints offline help and exits. `--help` and
 `--version` stay offline; unknown commands/options fail instead of opening a menu.
 The startup wordmark appears once at menu entry, with a compact narrow-screen fallback.
 
+## The home
+
+`deposium` alone opens the home: the server, the key in use and its rights, the default
+space and your credits. The logo moves while these are read. It stays still in CI, with
+`NO_COLOR`, or with `DEPOSIUM_NO_ANIMATION=1`. A small terminal shows the text only.
+
 ## Choose an operation
 
-| Operation         | Purpose                                                                   | What to expect                                                                                                                                                                                  |
-| ----------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Chat              | Ask questions about documents in an accessible space.                     | A conversation, answer, citations and verification notices.                                                                                                                                     |
-| Search            | Find passages in an accessible space.                                     | Search results, not a generated answer.                                                                                                                                                         |
-| Corpus statistics | Inspect the selected space's indexed corpus.                              | Counts reported by the server, including documents, pages and graph data when available. Counts are not a content-quality score or proof that every document finished indexing.                 |
-| Health            | Inspect the connected service's health response.                          | Reported status, including degraded/unknown states; a successful HTTP request is not proof that all services are healthy.                                                                       |
-| Tools             | Inspect the server's tool catalogue.                                      | CLI 1.7.1+: select a tool to read its complete description and input parameters, then inspect another or go back. Inspection does not execute the tool. A failed catalogue request is an error. |
-| Settings          | Configure language and one authorized default space (CLI 1.8.0+).         | Offline language preferences; catalogue-backed space picker; no credential or permission changes.                                                                                               |
-| Advanced          | Access reasoning, query diagnostics, graph exploration and MCP resources. | An explanation before each operation; see below.                                                                                                                                                |
+| Group     | Entry    | What it does                                                              |
+| --------- | -------- | ------------------------------------------------------------------------- |
+| Documents | Ask      | Questions about the documents of a space, with their sources              |
+| Documents | Search   | Passages of a space, without a written answer                             |
+| Documents | Import   | Sends files or a whole folder: report, price, confirmation, progress      |
+| Documents | My files | Your last 20 files, and whether they are indexed                          |
+| Account   | API key  | What your key can do; use another one; list and revoke keys               |
+| Account   | Settings | Language and default space                                                |
+| More      | Explore  | Statistics, relations between names, general AI, server health, MCP tools |
 
-For scoped operations, select an accessible space by **name**. A configured default
-is preselected if it remains accessible; you can choose another space. If the
-default is no longer accessible, you must explicitly select an available space. The server resolves and
-authorizes its tenant. An empty or unavailable catalogue never becomes an all-space
-query. Ambiguous duplicate names include the space ID for identification.
+## Import a folder
 
-## Advanced operations
+1. Choose `Import`. Walk through the folders, or paste a path. A file or folder dragged
+   into the terminal works too.
+2. Choose the space.
+3. Read the report: what is ready, what will not be sent and why, the price and the time.
+4. Confirm. Nothing is sent before.
+5. Follow the two bars, upload then indexing. During the indexing, `Ctrl+C` is safe: the
+   server continues without the terminal.
 
-- **General AI (Compound)** uses server reasoning and may use web tools. It does not
-  select a document space; choose Chat to summarize or question your files. Only successful
-  exchanges enter its in-memory context. Before another question, you can view
-  previous exchanges, start fresh, explicitly continue, or return without sending.
-- **Query intent** classifies the question and suggests parameters. It does not
-  analyze or summarize document contents.
-- **Graph components/path** inspects relations in a chosen space. Path exploration
-  requires a source entity ID; it remains an advanced operation.
-- **MCP app resources** returns resources such as `ui://deposium/health`. A terminal
-  cannot render that embedded application. The CLI describes the resource and
-  required host; it does not open a dashboard or execute downloaded HTML.
+After a cut, import the same folder again: files already sent are not sent nor charged twice.
 
-DSPy routing, DuckDB administration and query-retention cleanup are server-internal
-operations. They are not public menu actions. Legacy CLI spellings are retained
-for diagnostic compatibility, but cannot grant access to internal tools.
+General AI does not read your documents. Use `Ask` for that.
 
 ## Search results — CLI 1.9.1+
 

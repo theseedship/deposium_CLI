@@ -51,6 +51,8 @@ that every operation is enabled for a public user key.
 
 ## Evaluation & Metrics
 
+These commands show how the server works inside. `--help` does not list them.
+
 - **[benchmark](benchmark.md)**: OpenBench LLM benchmarking.
 - **[evaluate](evaluate.md)**: Metrics, dashboards, and feedback submission.
 
