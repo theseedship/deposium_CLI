@@ -22,11 +22,13 @@ import { terminalText } from '../utils/terminal-text';
  */
 function printNewSecret(created: MCPApiKeyCreated, label: string): void {
   if (!created.secret) {
-    process.stderr.write(chalk.red('\n⚠️  The server did not return the secret of this key.\n\n'));
+    process.stderr.write(
+      chalk.red(tr('\n⚠️  The server did not return the secret of this key.\n\n'))
+    );
     return;
   }
   process.stderr.write(
-    chalk.yellow.bold(`\n⚠️  Save ${label} NOW. It will not be shown again.\n`) +
+    chalk.yellow.bold(tr('\n⚠️  Save {0} NOW. It will not be shown again.\n', tr(label))) +
       chalk.bold(`  ${created.secret}\n\n`)
   );
 }
@@ -171,9 +173,9 @@ apiKeysCommand
       const keys = await client.listApiKeys();
 
       if (keys.length === 0 && !isJson(options)) {
-        console.log(chalk.yellow('No API keys found.'));
+        console.log(chalk.yellow(tr('No API keys found.')));
         if (commandProgress(options)) {
-          console.log(chalk.gray('Run `deposium api-keys create --name <n>` to create one.'));
+          console.log(chalk.gray(tr('Run `deposium api-keys create --name <n>` to create one.')));
         }
         return;
       }
@@ -205,7 +207,7 @@ apiKeysCommand
       const { client } = await initializeCommand({ machineReadable: isJson(options) });
 
       if (commandProgress(options)) {
-        console.log(chalk.bold(`\n🔑 Creating API key ${chalk.cyan(options.name)}...\n`));
+        console.log(chalk.bold(tr('\n🔑 Creating API key {0}...\n', chalk.cyan(options.name))));
       }
 
       const created = await client.createApiKey({
@@ -261,14 +263,14 @@ apiKeysCommand
             type: 'confirm',
             name: 'confirmed',
             message: chalk.yellow(
-              `Rotate API key ${id}? The current secret will stop working immediately.`
+              tr('Rotate API key {0}? The current secret will stop working immediately.', id)
             ),
             default: false,
           },
         ]);
 
         if (!confirmed) {
-          console.log(chalk.gray('Cancelled.'));
+          console.log(chalk.gray(tr('Cancelled.')));
           return;
         }
       }
@@ -293,7 +295,7 @@ apiKeysCommand
       const { client } = await initializeCommand({ machineReadable: isJson(options) });
 
       if (commandProgress(options)) {
-        console.log(chalk.bold(`\n📊 Fetching usage for ${chalk.cyan(id)}...\n`));
+        console.log(chalk.bold(tr('\n📊 Fetching usage for {0}...\n', chalk.cyan(id))));
       }
 
       const usage = await client.getApiKeyUsage(id);

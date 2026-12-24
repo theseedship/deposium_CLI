@@ -40,6 +40,7 @@ import { settingsCommand } from './commands/settings';
 import { getSavedPreferences } from './utils/config';
 import { initializeLanguage, readLanguageOption, tr } from './utils/i18n';
 import { configureLanguageHelp } from './utils/cli-language-help';
+import { localizePrompts } from './utils/prompt-language';
 
 // ============================================================================
 // Graceful Shutdown Handlers
@@ -187,6 +188,7 @@ async function runCli(): Promise<void> {
     program.error(error instanceof Error ? error.message : tr('Unknown error'), { exitCode: 2 });
   }
   configureLanguageHelp(program);
+  localizePrompts();
   const updatedExitCode = await offerStartupUpdate(pkg.version, args);
   if (updatedExitCode !== undefined) {
     process.exitCode = updatedExitCode;

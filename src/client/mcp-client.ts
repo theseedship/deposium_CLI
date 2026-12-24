@@ -291,16 +291,20 @@ export class MCPClient {
           retryBaseDelay: this.retryBaseDelay,
           onRetry: (attempt, delay) => {
             if (spinner) {
-              spinner.text = `Retry ${attempt}/${this.maxRetries} for ${chalk.cyan(
-                toolName
-              )} (waiting ${delay}ms)...`;
+              spinner.text = tr(
+                'Retry {0}/{1} for {2} (waiting {3} ms)...',
+                attempt,
+                this.maxRetries,
+                chalk.cyan(toolName),
+                delay
+              );
             }
           },
         }
       );
 
       if (responseData.isError) {
-        spinner?.fail(`Tool ${chalk.red(toolName)} failed`);
+        spinner?.fail(tr('{0}: failed', chalk.red(toolName)));
         return {
           content: responseData.result ?? responseData.error,
           isError: true,
@@ -309,10 +313,10 @@ export class MCPClient {
       if (responseData.result === undefined)
         throw new Error('Invalid MCP response: missing tool result.');
       decodeMcpContent(responseData.result); // Nested tool errors are failures too.
-      spinner?.succeed(`Tool ${chalk.green(toolName)} completed`);
+      spinner?.succeed(tr('{0}: done', chalk.green(toolName)));
       return { content: responseData.result, isError: false };
     } catch (error) {
-      spinner?.fail(`Tool ${chalk.red(toolName)} failed`);
+      spinner?.fail(tr('{0}: failed', chalk.red(toolName)));
       return this.handleCallToolError(error as Error, requestId);
     }
   }

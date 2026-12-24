@@ -32,6 +32,7 @@ vi.mock('../../utils/config', () => ({
 
 import { searchCommand } from '../../commands/search';
 import { getConfig } from '../../utils/config';
+import { initializeLanguage } from '../../utils/i18n';
 
 describe('search command', () => {
   let consoleSpy: ReturnType<typeof vi.spyOn>;
@@ -57,6 +58,19 @@ describe('search command', () => {
   it('should have correct command configuration', () => {
     expect(searchCommand.name()).toBe('search');
     expect(searchCommand.description()).toContain('Search the documents');
+  });
+
+  it('should speak the chosen language, errors included', async () => {
+    initializeLanguage('fr', undefined, {});
+    try {
+      mockCallTool.mockResolvedValue({ content: 'refus', isError: true });
+      await searchCommand.parseAsync(['node', 'search', 'bail']);
+      expect(consoleSpy.mock.calls.flat().join('\n')).toContain('Recherche dans Deposium...');
+      expect(consoleErrorSpy.mock.calls.flat().join('\n')).toContain('Échec de la recherche');
+      expect(exitSpy).toHaveBeenCalledWith(1);
+    } finally {
+      initializeLanguage(undefined, undefined, {});
+    }
   });
 
   it('should accept query argument', () => {

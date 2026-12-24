@@ -39,19 +39,19 @@ spaceCommand
       const { client } = await initializeCommand({ machineReadable: format === 'json' });
 
       if (progress) {
-        console.log(chalk.bold('\n📂 Fetching spaces...\n'));
+        console.log(chalk.bold(tr('\n📂 Fetching spaces...\n')));
       }
 
       const spaces = await client.listSpaces();
 
       if (spaces.length === 0) {
         if (format === 'json') formatOutput([], 'json');
-        else console.log(chalk.yellow('No spaces found.'));
+        else console.log(chalk.yellow(tr('No spaces found.')));
         return;
       }
 
       if (progress) {
-        console.log(chalk.gray(`Found ${spaces.length} space${spaces.length > 1 ? 's' : ''}\n`));
+        console.log(chalk.gray(tr('Found {0} space(s)\n', spaces.length)));
       }
 
       formatOutput(format === 'json' ? spaces : spaces.map(spaceRow), format);
@@ -73,7 +73,7 @@ spaceCommand
       const { client } = await initializeCommand({ machineReadable: format === 'json' });
 
       if (progress) {
-        console.log(chalk.bold(`\n📂 Fetching space ${chalk.cyan(reference)}...\n`));
+        console.log(chalk.bold(tr('\n📂 Fetching space {0}...\n', chalk.cyan(reference))));
       }
 
       // Server doesn't expose GET /api/spaces/:id, so we filter the list.
@@ -112,7 +112,7 @@ spaceCommand
       const { client } = await initializeCommand({ machineReadable: format === 'json' });
 
       if (progress) {
-        console.log(chalk.bold(`\n📂 Creating space ${chalk.cyan(name)}...\n`));
+        console.log(chalk.bold(tr('\n📂 Creating space {0}...\n', chalk.cyan(name))));
       }
 
       const content = await runMcpTool(

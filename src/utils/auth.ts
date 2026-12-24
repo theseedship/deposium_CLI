@@ -238,14 +238,16 @@ export async function ensureAuthenticated(
       // may already be revoked behind it. Re-prompt in that case
       // instead of silently trusting the cache.
       if (isNetworkDownError(error)) {
-        log(chalk.yellow('\n⚠️  Could not reach Deposium API: ' + getErrorMessage(error)));
+        log(chalk.yellow(tr('\n⚠️  Could not reach Deposium API: {0}', getErrorMessage(error))));
         log(chalk.gray(tr('Proceeding with the stored key (offline-friendly).\n')));
         return existingKey;
       }
       log(
         chalk.yellow(
-          '\n⚠️  Could not validate stored API key (server responded with an error): ' +
+          tr(
+            '\n⚠️  Could not validate stored API key (server responded with an error): {0}',
             getErrorMessage(error)
+          )
         )
       );
       log(chalk.gray(tr('Please re-authenticate.\n')));
@@ -254,7 +256,7 @@ export async function ensureAuthenticated(
 
   // JSON pipelines must neither prompt nor mix authentication text into stdout.
   if (options.machineReadable) {
-    throw new Error('Authentication required. Run deposium auth login.');
+    throw new Error(tr('Authentication required. Run deposium auth login.'));
   }
 
   // No valid key stored, need to authenticate

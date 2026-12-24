@@ -4,6 +4,7 @@ import { formatOutput } from '../utils/formatter';
 import { initializeCommand, withErrorHandling, runMcpTool } from '../utils/command-helpers';
 import { ChatHistory } from '../utils/chat-history';
 import { runCompoundAnalysis } from '../utils/compound-analysis';
+import { tr } from '../utils/i18n';
 
 // Module-scope chat history. In the standalone `compound analyze` CLI
 // command this resets every invocation (one-shot process); inside the
@@ -26,7 +27,7 @@ export const compoundCommand = new Command('compound')
           const json = options.format.toLowerCase() === 'json';
           const { client } = await initializeCommand({ machineReadable: json });
 
-          if (!json) console.log(chalk.bold('\nGeneral AI — no document space selected.\n'));
+          if (!json) console.log(chalk.bold(tr('\nGeneral AI — no document space selected.\n')));
           const content = await runCompoundAnalysis(client, globalChatHistory, query, {
             spinner: !json,
             code: options.code,
@@ -38,7 +39,7 @@ export const compoundCommand = new Command('compound')
           if (!json)
             console.log(
               chalk.gray(
-                `\n💬 ${globalChatHistory.getMessages().length} messages in conversation\n`
+                tr('\n💬 {0} messages in conversation\n', globalChatHistory.getMessages().length)
               )
             );
         })
@@ -54,7 +55,7 @@ export const compoundCommand = new Command('compound')
           const json = options.format.toLowerCase() === 'json';
           const { client } = await initializeCommand({ machineReadable: json });
 
-          if (!json) console.log(chalk.bold(`\n🔬 Researching: ${topic}...\n`));
+          if (!json) console.log(chalk.bold(tr('\n🔬 Researching: {0}...\n', topic)));
 
           const content = await runMcpTool(
             client,

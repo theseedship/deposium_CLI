@@ -59,7 +59,7 @@ export const corpusCommand = new Command('corpus')
           const progress = commandProgress(options);
           const { config, client } = await initializeCommand({ machineReadable: !progress });
           const { spaceId } = await resolveSpace(client, options, config);
-          if (progress) console.log(chalk.bold('\n📊 Fetching Corpus Statistics...\n'));
+          if (progress) console.log(chalk.bold(tr('\n📊 Fetching Corpus Statistics...\n')));
 
           const content = await runMcpTool(client, ...corpusStatsRequest(spaceId), {
             label: 'Stats',
@@ -79,7 +79,7 @@ export const corpusCommand = new Command('corpus')
           const progress = commandProgress(options);
           const { config, client } = await initializeCommand({ machineReadable: !progress });
           const { spaceId } = await resolveSpace(client, options, config);
-          if (progress) console.log(chalk.bold('\n🎯 Evaluating Corpus Quality...\n'));
+          if (progress) console.log(chalk.bold(tr('\n🎯 Evaluating Corpus Quality...\n')));
 
           const content = await runMcpTool(client, ...corpusEvaluationRequest(spaceId), {
             label: 'Evaluation',
@@ -133,7 +133,7 @@ export const corpusCommand = new Command('corpus')
           const { tenantId, spaceId } = await resolveSpace(client, options, config);
 
           if (commandProgress(options))
-            console.log(chalk.bold('\n🔍 Monitoring corpus quality...\n'));
+            console.log(chalk.bold(tr('\n🔍 Monitoring corpus quality...\n')));
 
           const content = await runMcpTool(
             client,

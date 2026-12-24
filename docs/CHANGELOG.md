@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.5.1 — French everywhere you look
+
+### Fixed
+
+- In French, a confirmation accepts `oui`, `o`, `non` and `n`. It refused `oui` with a message in English. `y` and `yes` still work.
+- `search`, `files`, `space`, `api-keys`, `corpus`, `compound` and `auth` no longer print their progress messages in English when the language is French. The keys below a menu are translated too.
+
 ## 3.5.0 — A home that says who you are, and imports from the menu
 
 ### Added
