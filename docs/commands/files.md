@@ -1,9 +1,9 @@
-> Revision: 2026-11-09
+> Revision: 2026-12-24
 
 # Files Command
 
 The `files` command manages individual documents and files inside Deposium —
-uploading, listing, inspecting, validating, and deleting.
+uploading, following the indexing, listing, inspecting, validating, and deleting.
 
 ## Usage
 
@@ -21,12 +21,16 @@ Send files, whole folders or patterns.
 deposium files upload report.pdf --space Contracts
 deposium files upload ./archive --space Contracts --dry-run    # files and price, nothing sent
 deposium files upload ./archive --space Contracts --max-cost 20
+deposium files upload ./archive --space Contracts --wait       # until a search finds them
 ```
 
 **To continue after a cut, run the same command again.** Files already sent are
 not sent twice. During the upload, the CLI waits and tries again by itself for
-several minutes. After a cut, it first checks which files the server kept, until
-two minutes pass without a new one.
+several minutes. After a cut, it first asks the server which files it kept. A file
+is never stored twice, nor charged twice, even if the server was still storing it.
+
+An older self-hosted server cannot answer that question. The CLI then compares the
+names and sizes of your documents, until two minutes pass without a new one.
 
 - It sends 10 files at a time, one batch after the other, up to 10 MB per file.
 - Accepted formats, the same as in the app: `.pdf`, `.txt`, `.md`, `.markdown`, `.docx`,
@@ -47,6 +51,8 @@ two minutes pass without a new one.
 - `--max-cost <euros>` — Stop before spending more than this
 - `--dry-run` — Show the files and the price without sending
 - `--resend` — Send again files already sent from this computer
+- `--wait` — Wait until the files are indexed and a search finds them
+- `--wait-timeout <minutes>` — Stop waiting after this time (default 60)
 - `-y, --yes` — Skip the confirmation, asked for more than 10 files. A script needs `--yes` or `--max-cost`
 - `-f, --format <type>` — `text` (default) or `json`
 
@@ -54,7 +60,37 @@ The exit code is 1 when a file was refused or not sent. With `--format json`, th
 result has `sent`, `already_sent`, `failed`, `not_sent`, `skipped`, `stopped`,
 `pages` and `cost_cents`.
 
-A document can be searched once `files list` shows it as `completed`.
+**Waiting for the indexing.** A file can be searched once it is indexed. With `--wait`,
+the command ends when every file is ready, those sent earlier included. The exit code
+is 1 when a file could not be indexed, or was not ready in time. The JSON result then
+has `indexing`, with the state of each file.
+
+- Ctrl+C stops the wait, not the indexing. Run the same command again to continue to wait.
+- If automatic indexing is off for your account, the command says so and does not wait.
+
+### `status <ids...>`
+
+Say whether files are indexed, several at once, in one request for 500 files.
+
+```bash
+deposium files status 2459 2460
+deposium files status 2459 2460 --wait && deposium search "termination clause"
+deposium files upload ./archive --yes --format json | jq -r '.sent[].file_id' \
+  | xargs deposium files status --wait
+```
+
+| State           | JSON       | Meaning                                                    |
+| --------------- | ---------- | ---------------------------------------------------------- |
+| `waiting`       | `waiting`  | Stored. Its indexing has not started                       |
+| `being indexed` | `indexing` | Being indexed                                              |
+| `ready`         | `ready`    | A search finds it                                          |
+| `failed`        | `failed`   | Not indexed. `doc_status` in the JSON gives the exact step |
+
+**Options:** `--wait`, `--wait-timeout <minutes>` and `-f, --format <type>` (`table`,
+`json` or `markdown`).
+
+The exit code is 1 when an ID is not one of your files. With `--wait`, it is 0 only when
+every file is ready. This command needs a server that knows it: `app.deposium.ai` does.
 
 ### `list` (alias: `ls`)
 

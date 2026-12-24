@@ -1,6 +1,6 @@
 # Deposium CLI roadmap
 
-> Revised 2026-12-24, with 3.3.0. The [changelog](docs/CHANGELOG.md) lists what has shipped.
+> Revised 2026-12-24, with 3.4.0. The [changelog](docs/CHANGELOG.md) lists what has shipped.
 
 **Goal of the next versions:** send a whole folder, from one file to several thousand, know what it
 costs before it starts, and get documents that can be searched.
@@ -12,7 +12,7 @@ merged. Version numbers are targets.
 | --- | ----------------------- | ------------ | ----------- |
 | 0   | Prove one real upload   | No code      | Started     |
 | 1   | Truthful uploads        | CLI 3.3.0    | Done        |
-| 2   | Searchable after upload | Server       | Started     |
+| 2   | Searchable after upload | Server       | Built       |
 | 3   | Thousands of files      | CLI 3.3.0    | Built       |
 | 4   | Load test               | Server + CLI | Next        |
 | 5   | Files over 10 MB        | Server + CLI | Needs 2     |
@@ -46,8 +46,8 @@ finds a sentence from it, then delete it.
 
 - [x] An uploaded document is indexed without opening the app, when the account's automatic indexing
       is on.
-- [ ] One request returns the indexing status of many files.
-- [ ] Sending the same file again after a lost connection creates no duplicate and no second charge.
+- [x] One request returns the indexing status of many files.
+- [x] Sending the same file again after a lost connection creates no duplicate and no second charge.
 - [x] The credit balance and the cost of an upload can be read with an API key.
 
 **Check:** the scenario of milestone 0 passes from the command line alone.
@@ -61,7 +61,7 @@ finds a sentence from it, then delete it.
 - [x] When credits run out, the upload stops cleanly and resumes after a top-up.
 - [x] Files already sent are recognized by their content.
 - [x] Retries follow the delay the server asks for.
-- [ ] `--wait` follows the indexing until the end.
+- [x] `--wait` follows the indexing until the end (3.4.0).
 - [x] A final report: sent, already there, refused and why.
 
 **Check:** 1,000 files, interrupted twice, end with 1,000 documents, no duplicate and the announced

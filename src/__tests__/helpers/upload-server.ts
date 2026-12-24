@@ -32,6 +32,8 @@ export class UploadServer {
   readonly states = new Map<string, string>();
   automaticIndexing = true;
   statusRequests = 0;
+  /** Called before each answer on the state of files. */
+  onStatus: (() => void) | undefined;
   private late: Upload | undefined;
   private clock = Date.parse('2026-01-01T00:00:00Z');
   private server: Server | undefined;
@@ -85,6 +87,7 @@ export class UploadServer {
   private status(query: { ids?: string[]; upload_keys?: string[] }): Reply {
     if (!this.knowsKeys) return { status: 404, body: { error: 'Not found' } };
     this.statusRequests++;
+    this.onStatus?.();
     if (this.late && this.storesLater !== undefined && this.storesLater-- <= 0) {
       this.late.files.forEach((file) => this.store(file, this.late?.options.space_id));
       this.late = undefined;

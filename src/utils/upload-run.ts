@@ -340,13 +340,8 @@ class UploadRun {
       let sending = false;
       try {
         // After a cut, first find out what the server kept.
-        const stored = await settleUnconfirmed(left, this.options);
-        this.outcome.sent.push(...stored);
-        const done = new Set(stored.map(({ file }) => file.key));
-        left = left.filter((file) => !done.has(file.key));
-        await this.countRecovered(stored);
-        if (this.outcome.stopped) this.outcome.notSent.push(...left);
-        if (!left.length || this.outcome.stopped) return;
+        left = await this.withoutStored(left);
+        if (!left.length) return;
 
         journal.sending(left, this.since);
         sending = true;
@@ -369,6 +364,18 @@ class UploadRun {
         await this.waitBefore(attempt, error);
       }
     }
+  }
+
+  /** The files left to send, without those the server kept before a cut. */
+  private async withoutStored(files: PreparedFile[]): Promise<PreparedFile[]> {
+    const stored = await settleUnconfirmed(files, this.options);
+    this.outcome.sent.push(...stored);
+    const done = new Set(stored.map(({ file }) => file.key));
+    const left = files.filter((file) => !done.has(file.key));
+    await this.countRecovered(stored);
+    if (!this.outcome.stopped) return left;
+    this.outcome.notSent.push(...left);
+    return [];
   }
 
   /**
