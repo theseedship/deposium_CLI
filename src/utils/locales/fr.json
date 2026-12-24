@@ -251,13 +251,11 @@
   "Validate a dossier (N1 per-thematic + N2 cross-document)": "Valider un dossier (N1 thématique et N2 interdocuments)",
   "View recent MCP server logs (snapshot)": "Consulter un instantané des journaux récents du serveur MCP",
   "View, search, and analyze MCP server logs": "Consulter, rechercher et analyser les journaux MCP",
-  "\n\n🛑 Received {0}, shutting down gracefully...": "\n\n🛑 Signal {0} reçu, arrêt en cours...",
   "\nAI: ": "\nIA: ",
   "\nChoose a tool to read its full description and input parameters. No tool is run.": "\nChoisissez un outil pour lire sa description complète et ses paramètres. Aucun outil n'est exécuté.",
   "\nCitation {0} — {1}{2}": "\nCitation {0} — {1}{2}",
   "\nComplete catalogue entry and schema: deposium tools --show <tool-name> --json": "\nEntrée et schéma complets : deposium tools --show <tool-name> --json",
   "\nConfiguration file:": "\nFichier de configuration :",
-  "\nForce exit...": "\nArrêt forcé...",
   "\nGeneral AI response": "\nRéponse IA générale",
   "\nInput parameters (reported by the server):": "\nParamètres d'entrée (déclarés par le serveur) :",
   "\nMCP resource: {0}": "\nRessource MCP : {0}",
@@ -348,7 +346,6 @@
   "Citation document identity is unavailable.": "L'identité du document cité est indisponible.",
   "Citation unavailable. Use /sources to see references received for this answer.": "Citation indisponible. Utilisez /sources pour lister les références reçues avec cette réponse.",
   "Classifies your question and suggests search parameters; it does not summarize your documents.": "Classe votre question et suggère des paramètres de recherche ; ne résume pas vos documents.",
-  "Cleanup complete. Goodbye!": "Nettoyage terminé. À bientôt !",
   "Clear history": "Vider l'historique",
   "Command reference — purpose and requirements of other commands": "Référence des commandes — objectif et prérequis",
   "Commands: /help | /space | /clear | /history | /exit\n": "Commandes : /help | /space | /clear | /history | /exit\n",
@@ -930,5 +927,9 @@
   "The list of sent files cannot be written ({0}). Free some space or check the permissions of {1}.": "La liste des fichiers envoyés ne peut pas être écrite ({0}). Libérez de la place ou vérifiez les droits de {1}.",
   "cannot be opened: broken link, or no permission to read it": "impossible à ouvrir : lien cassé, ou lecture non autorisée",
   "folder of code libraries, left out whole": "dossier de bibliothèques de code, laissé de côté en entier",
-  "Not a document ID: \"{0}\"": "Ce n'est pas un identifiant de document : « {0} »"
+  "Not a document ID: \"{0}\"": "Ce n'est pas un identifiant de document : « {0} »",
+  "\n🛑 Stopped ({0}).": "\n🛑 Arrêté ({0}).",
+  "The server did not confirm this action ({0}). It may be done all the same: check before you run it again.": "Le serveur n'a pas confirmé cette action ({0}). Elle a pu être faite quand même : vérifiez avant de la relancer.",
+  "Unexpected answer from {0}{1}: this is not a Deposium server, or a proxy answered in its place. Check the server URL.": "Réponse inattendue de {0}{1} : ce n'est pas un serveur Deposium, ou un proxy a répondu à sa place. Vérifiez l'URL du serveur.",
+  "⚠️  The server advises to check this answer: see \"verification\".": "⚠️  Le serveur conseille de vérifier cette réponse : voir « verification »."
 }

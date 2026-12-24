@@ -80,4 +80,35 @@ describe('benchmark command', () => {
     expect(consoleErrorSpy).toHaveBeenCalled();
     expect(exitSpy).toHaveBeenCalledWith(1);
   });
+
+  it('compare reads the MCP envelope, names each failure, and exits 1 when nothing worked', async () => {
+    const compare = () =>
+      benchmarkCommand.parseAsync([
+        'node',
+        'test',
+        'compare',
+        '--models',
+        'a,b',
+        '--format',
+        'json',
+      ]);
+    const log = vi.mocked(console.log);
+    log.mockClear();
+    const envelope = [{ type: 'text', text: JSON.stringify({ score: 0.5, duration_seconds: 2 }) }];
+    mockCallTool
+      .mockResolvedValueOnce({ content: envelope, isError: false })
+      .mockResolvedValueOnce({ content: { message: 'no such model' }, isError: true });
+    process.exitCode = undefined;
+    await compare();
+    expect(JSON.parse(log.mock.calls.flat().join(''))).toEqual([
+      { model: 'a', score: 0.5, duration: 2 },
+    ]);
+    expect(consoleErrorSpy.mock.calls.flat().join('')).toContain('b: no such model');
+    expect(process.exitCode).toBeUndefined();
+
+    mockCallTool.mockResolvedValue({ content: [{ type: 'text', text: 'down' }], isError: false });
+    await compare();
+    expect(process.exitCode).toBe(1);
+    process.exitCode = undefined;
+  });
 });

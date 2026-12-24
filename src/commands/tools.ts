@@ -1,7 +1,7 @@
 import { tr } from '../utils/i18n';
 import { Command } from 'commander';
 import chalk from 'chalk';
-import { terminalData } from '../utils/terminal-text';
+import { jsonText, terminalData } from '../utils/terminal-text';
 import Table from 'cli-table3';
 import type { MCPTool } from '../client/mcp-client';
 import { initializeCommand, withErrorHandling } from '../utils/command-helpers';
@@ -58,7 +58,7 @@ export const toolsCommand = new Command('tools')
 
       // Output as JSON
       if (options.json) {
-        console.log(JSON.stringify(filteredTools, null, 2));
+        console.log(jsonText(filteredTools));
         return;
       }
 
@@ -155,6 +155,6 @@ function showCatalogueEntry(
   const tool = tools.find((entry) => entry.name === options.show);
   if (!tool)
     throw new Error('Tool not found in the returned catalogue. Use deposium tools to list names.');
-  if (options.json) console.log(JSON.stringify(tool, null, 2));
+  if (options.json) console.log(jsonText(tool));
   else printToolDetail(tool);
 }

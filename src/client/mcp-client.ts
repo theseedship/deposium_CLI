@@ -157,7 +157,12 @@ import {
   throwForKnownAxiosError,
 } from './http-errors';
 import { BatchUploadError, readUploadError } from './upload-error';
-import { generateRequestId, createAxiosErrorResult, withRetry } from './internals';
+import {
+  generateRequestId,
+  createAxiosErrorResult,
+  lostWriteMessage,
+  withRetry,
+} from './internals';
 import { postSSE, parseSSEStream, type SSEStreamContext } from './sse-stream';
 import { consumeValidateStream } from './validate-stream';
 import { hasErrorCauseWithCode } from '../utils/errors';
@@ -178,6 +183,35 @@ function unwrapCreatedKey(
   const secret = created.secret ?? created.key;
   return secret ? { ...created, secret, key: secret } : created;
 }
+
+/**
+ * Tools that only read. The other ones may create or change something: they are not
+ * sent again when their answer is lost. The server does not mark its tools itself.
+ */
+const READING_TOOLS = new Set([
+  'corpus_stats',
+  'deposium_analyze',
+  'deposium_graph',
+  'deposium_search',
+  'openbench_list',
+  'query_stats',
+  'search_hub',
+  'system_health',
+]);
+
+/** A page of a proxy or of another site, answered with a success status. */
+function unexpectedAnswer(baseUrl: string, path: string): Error {
+  return new Error(
+    tr(
+      'Unexpected answer from {0}{1}: this is not a Deposium server, or a proxy answered in its place. Check the server URL.',
+      baseUrl,
+      path.split('?')[0]
+    )
+  );
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === 'object' && !Array.isArray(value);
 
 /**
  * HTTP client for the Deposium MCP API
@@ -258,14 +292,17 @@ export class MCPClient {
    * Call an MCP tool via HTTP
    *
    * Sends a request to the Deposium API to execute the specified tool
-   * with the given arguments. Includes automatic retry with exponential
-   * backoff for transient network errors.
+   * with the given arguments. A tool that only reads is sent again after a
+   * transient network error, with exponential backoff. Any other tool is sent
+   * again only when the server certainly did not run it; `readOnly` says so for
+   * a tool this client does not know.
    */
   async callTool(
     toolName: string,
     args: Record<string, unknown>,
-    options: { silent?: boolean; spinner?: boolean } = {}
+    options: { silent?: boolean; spinner?: boolean; readOnly?: boolean } = {}
   ): Promise<MCPToolResult> {
+    const writes = !(options.readOnly ?? READING_TOOLS.has(toolName));
     const spinner = options.spinner
       ? ora(tr('Calling {0}...', chalk.cyan(toolName))).start()
       : null;
@@ -287,6 +324,7 @@ export class MCPClient {
         },
         {
           requestId,
+          writes,
           maxRetries: this.maxRetries,
           retryBaseDelay: this.retryBaseDelay,
           onRetry: (attempt, delay) => {
@@ -303,6 +341,7 @@ export class MCPClient {
         }
       );
 
+      if (!isRecord(responseData)) throw unexpectedAnswer(this.baseUrl, '/api/cli/mcp');
       if (responseData.isError) {
         spinner?.fail(tr('{0}: failed', chalk.red(toolName)));
         return {
@@ -317,12 +356,16 @@ export class MCPClient {
       return { content: responseData.result, isError: false };
     } catch (error) {
       spinner?.fail(tr('{0}: failed', chalk.red(toolName)));
-      return this.handleCallToolError(error as Error, requestId);
+      return this.handleCallToolError(error as Error, requestId, writes);
     }
   }
 
   /** Handle final error from callTool after retries exhausted */
-  private handleCallToolError(lastError: Error | null, requestId: string): MCPToolResult {
+  private handleCallToolError(
+    lastError: Error | null,
+    requestId: string,
+    writes: boolean
+  ): MCPToolResult {
     if (axios.isAxiosError(lastError)) {
       const { result, shouldThrow, errorToThrow } = createAxiosErrorResult(
         lastError,
@@ -330,6 +373,9 @@ export class MCPClient {
         requestId
       );
       if (shouldThrow && errorToThrow) throw errorToThrow;
+      const lost = writes ? lostWriteMessage(lastError) : undefined;
+      if (lost)
+        return { ...result, content: { ...(result.content as object), message: lost, requestId } };
       // What the app says when it cannot reach its MCP server, for example
       // during the minute an update takes.
       if (/"(message|error)":"fetch failed"/.test(JSON.stringify(result.content)))
@@ -352,13 +398,15 @@ export class MCPClient {
     try {
       return await withRetry<MCPTool[]>(
         async (requestId) => {
-          const response = await this.client.post(
+          const response = await this.client.post<unknown>(
             '/api/cli/mcp',
             { tool: '_list_tools', params: {} },
             { headers: { 'X-Request-ID': requestId } }
           );
-          if (response.data.isError) throw new Error(mcpErrorMessage(response.data.result));
-          const tools = response.data.result?.tools ?? response.data.result;
+          if (!isRecord(response.data)) throw unexpectedAnswer(this.baseUrl, '/api/cli/mcp');
+          const { isError, result } = response.data;
+          if (isError) throw new Error(mcpErrorMessage(result));
+          const tools = isRecord(result) ? result.tools : result;
           if (
             !Array.isArray(tools) ||
             !tools.every((tool) => tool && typeof tool.name === 'string')
@@ -385,6 +433,8 @@ export class MCPClient {
           const response = await this.client.get('/api/cli/mcp', {
             headers: { 'X-Request-ID': requestId },
           });
+          if (typeof response.data?.status !== 'string')
+            throw unexpectedAnswer(this.baseUrl, '/api/cli/mcp');
           return response.data;
         },
         { maxRetries: this.maxRetries, retryBaseDelay: this.retryBaseDelay }
@@ -415,6 +465,7 @@ export class MCPClient {
         },
         { maxRetries: this.maxRetries, retryBaseDelay: this.retryBaseDelay }
       );
+      if (!Array.isArray(data?.data)) throw unexpectedAnswer(this.baseUrl, '/api/spaces');
       return data.data;
     } catch (error) {
       if (axios.isAxiosError(error)) {
@@ -445,15 +496,18 @@ export class MCPClient {
       ok: boolean;
       data: { items: MCPDocument[]; pagination?: MCPDocumentPagination };
     }>('GET', path);
+    if (!Array.isArray(data.data?.items)) throw unexpectedAnswer(this.baseUrl, path);
     return data.data;
   }
 
   /** Get full details of a single document by ID. Calls `GET /api/v1/documents/:id`. */
   async getDocument(id: number | string): Promise<MCPDocumentDetail> {
+    const path = `/api/v1/documents/${encodeURIComponent(String(id))}`;
     const data = await this.authenticatedRequest<{ ok: boolean; data: MCPDocumentDetail }>(
       'GET',
-      `/api/v1/documents/${encodeURIComponent(String(id))}`
+      path
     );
+    if (!isRecord(data.data)) throw unexpectedAnswer(this.baseUrl, path);
     return data.data;
   }
 
@@ -581,6 +635,7 @@ export class MCPClient {
   /** List API keys belonging to the authenticated account. Calls `GET /api/api-keys`. */
   async listApiKeys(): Promise<MCPApiKey[]> {
     const response = await this.authenticatedRequest<{ data: MCPApiKey[] }>('GET', '/api/api-keys');
+    if (!Array.isArray(response.data)) throw unexpectedAnswer(this.baseUrl, '/api/api-keys');
     return response.data;
   }
 
@@ -626,6 +681,8 @@ export class MCPClient {
   /**
    * Internal: HTTP request with the standard retry-on-transient-errors loop
    * + auth-error handling. Used by self-service methods (documents, api-keys).
+   * Only `GET` is sent again after a lost answer: a second `POST` would create a
+   * second key, and a second `DELETE` would report "not found" for a success.
    *
    * Method dispatch and known-error mapping live in two helpers
    * (`dispatchHttp` and `throwForKnownAxiosError`) so this method stays
@@ -636,13 +693,19 @@ export class MCPClient {
     path: string,
     body?: unknown
   ): Promise<T> {
+    const writes = method !== 'GET';
     try {
-      return await withRetry<T>(
+      const answer = await withRetry<T>(
         (requestId) => this.dispatchHttp<T>(method, path, body, requestId),
-        { maxRetries: this.maxRetries, retryBaseDelay: this.retryBaseDelay }
+        { writes, maxRetries: this.maxRetries, retryBaseDelay: this.retryBaseDelay }
       );
+      // Only a deletion may answer without a body.
+      if (!isRecord(answer) && !(method === 'DELETE' && !answer))
+        throw unexpectedAnswer(this.baseUrl, path);
+      return answer;
     } catch (error) {
       if (axios.isAxiosError(error)) {
+        if (writes) error.message = lostWriteMessage(error) ?? error.message;
         throwForKnownAxiosError(error, this.baseUrl, path);
       }
       throw error;

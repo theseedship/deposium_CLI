@@ -196,42 +196,33 @@ describe('validateCommand action', () => {
     logSpy.mockRestore();
   });
 
-  test('non-JSON status=failed exits 1', async () => {
-    validateDossierMock.mockResolvedValueOnce({ run_id: 'rF', status: 'failed' });
-
-    const exitError = new Error('__TEST_EXIT__');
-    const exitSpy = vi.spyOn(process, 'exit').mockImplementation(() => {
-      throw exitError;
-    });
-
-    await expect(runCommand(['d-1'])).rejects.toBe(exitError);
-    expect(exitSpy).toHaveBeenCalledWith(1);
-
+  test('status=failed exits 1 without cutting the report', async () => {
+    const exitSpy = vi.spyOn(process, 'exit');
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    for (const args of [['d-1'], ['d-1', '--json']]) {
+      process.exitCode = undefined;
+      validateDossierMock.mockResolvedValueOnce({ run_id: 'rF', status: 'failed' });
+      fetchValidateReportMock.mockResolvedValueOnce({ run_id: 'rF', status: 'failed' });
+      await runCommand(args);
+      expect(process.exitCode).toBe(1);
+    }
+    process.exitCode = undefined;
+    const printed = logSpy.mock.calls.map((c) => c[0] as string).join('\n');
+    expect(printed).toContain('"status": "failed"');
+    // `process.exit` stops before a slow pipe has read everything.
+    expect(exitSpy).not.toHaveBeenCalled();
+    logSpy.mockRestore();
     exitSpy.mockRestore();
   });
 
-  test('--json status=failed: prints report AND exits 1 so CI scripts can fail fast', async () => {
-    validateDossierMock.mockResolvedValueOnce({ run_id: 'rF', status: 'failed' });
-    fetchValidateReportMock.mockResolvedValueOnce({
-      run_id: 'rF',
-      status: 'failed',
-      verdicts: { thematic: {} },
-    });
-
-    const exitError = new Error('__TEST_EXIT__');
-    const exitSpy = vi.spyOn(process, 'exit').mockImplementation(() => {
-      throw exitError;
-    });
+  test('--on-ambiguous=dump leaves stdout to the JSON of the question', async () => {
+    validateDossierMock.mockResolvedValueOnce({ run_id: 'r1', status: 'complete' });
     const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-
-    // The report is printed BEFORE process.exit(1) is called, so the
-    // caller still gets the full JSON body on stdout.
-    await expect(runCommand(['d-1', '--json'])).rejects.toBe(exitError);
-    expect(exitSpy).toHaveBeenCalledWith(1);
-    const printed = logSpy.mock.calls.map((c) => c[0] as string).join('\n');
-    expect(printed).toContain('"status": "failed"');
-
-    exitSpy.mockRestore();
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await runCommand(['d-1', '--on-ambiguous', 'dump']);
+    expect(logSpy).not.toHaveBeenCalled();
+    expect(errorSpy.mock.calls.flat().join('')).toContain('[validate] dossier=d-1');
     logSpy.mockRestore();
+    errorSpy.mockRestore();
   });
 });

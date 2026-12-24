@@ -117,7 +117,7 @@ describe('config.ts', () => {
       expect(() => enforceUrlSecurity('http://localhost:3000')).not.toThrow();
       expect(() => enforceUrlSecurity('http://127.0.0.1:3000')).not.toThrow();
       expect(() => enforceUrlSecurity('http://0.0.0.0:3000')).not.toThrow();
-      expect(() => enforceUrlSecurity('http://myapp.local:3000')).not.toThrow();
+      expect(() => enforceUrlSecurity('http://[::1]:3000')).not.toThrow();
       expect(() => enforceUrlSecurity('http://dev.localhost:3000')).not.toThrow();
 
       expect(warnSpy).not.toHaveBeenCalled();
@@ -125,6 +125,8 @@ describe('config.ts', () => {
     });
 
     test('should throw for non-localhost HTTP URLs', () => {
+      // Another machine of the local network, whatever its name suggests.
+      expect(() => enforceUrlSecurity('http://myapp.local:3000')).toThrow('refused');
       expect(() => enforceUrlSecurity('http://api.example.com')).toThrow(
         'Insecure HTTP connection refused'
       );

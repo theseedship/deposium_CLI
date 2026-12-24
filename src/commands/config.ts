@@ -18,6 +18,26 @@ import { assertNotServiceKey } from '../utils/auth';
 
 type ConfigKey = keyof DeposiumConfig;
 
+const SETTABLE_KEYS = [
+  'api-key',
+  'deposium-url',
+  'mcp-url', // @deprecated - use deposium-url
+  'default-tenant',
+  'default-space',
+  'language',
+];
+
+const toCamelKey = (key: string): string =>
+  key.replace(/-([a-z])/g, (group: string) => group[1].toUpperCase());
+
+function refuseKey(key: string): never {
+  console.error(chalk.red(tr('\n❌ Invalid key: {0}', key)));
+  console.error(chalk.yellow(tr('\nValid keys:')));
+  SETTABLE_KEYS.forEach((name) => console.error(`  - ${name}`));
+  console.error('');
+  process.exit(1);
+}
+
 export const configCommand = new Command('config')
   .description('Manage Deposium CLI configuration')
   .addCommand(
@@ -26,22 +46,7 @@ export const configCommand = new Command('config')
       .argument('<key>', 'Configuration key')
       .argument('<value>', 'Configuration value')
       .action((key, value) => {
-        const validKeys = [
-          'api-key',
-          'deposium-url',
-          'mcp-url', // @deprecated - use deposium-url
-          'default-tenant',
-          'default-space',
-          'language',
-        ];
-
-        if (!validKeys.includes(key)) {
-          console.error(chalk.red(tr('\n❌ Invalid key: {0}', key)));
-          console.log(chalk.yellow(tr('\nValid keys:')));
-          validKeys.forEach((k) => console.log(`  - ${k}`));
-          console.log('');
-          process.exit(1);
-        }
+        if (!SETTABLE_KEYS.includes(key)) refuseKey(key);
 
         if (key === 'language') {
           saveLanguage(value);
@@ -69,7 +74,7 @@ export const configCommand = new Command('config')
         }
 
         // Convert kebab-case to camelCase
-        const camelKey = key.replace(/-([a-z])/g, (g: string) => g[1].toUpperCase()) as ConfigKey;
+        const camelKey = toCamelKey(key) as ConfigKey;
 
         // Normalize URLs by removing trailing slash. `value` arrives as
         // a string from commander (the arg is `<value>`, required) so
@@ -95,7 +100,7 @@ export const configCommand = new Command('config')
         const config = getConfig();
 
         if (key) {
-          const camelKey = key.replace(/-([a-z])/g, (g: string) => g[1].toUpperCase()) as ConfigKey;
+          const camelKey = toCamelKey(key) as ConfigKey;
           let value: string | undefined = config[camelKey];
 
           // Mask API key for security
@@ -155,7 +160,10 @@ export const configCommand = new Command('config')
           );
           return;
         }
-        const camelKey = key.replace(/-([a-z])/g, (g: string) => g[1].toUpperCase()) as ConfigKey;
+        const camelKey = toCamelKey(key) as ConfigKey;
+        // Keys that `set` does not know can be in the file: chat gateway, former settings.
+        const known = SETTABLE_KEYS.some((name) => toCamelKey(name) === camelKey);
+        if (!known && getConfig()[camelKey] === undefined) refuseKey(key);
         deleteConfig(camelKey);
         if (key === 'language') updateSavedLanguage('auto');
         console.log(chalk.green(tr('\n✅ Deleted {0}\n', chalk.cyan(key))));

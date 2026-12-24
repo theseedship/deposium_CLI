@@ -82,11 +82,11 @@ debugging a HITL flow without an interactive shell.
 
 ## Exit codes
 
-| Code | Meaning                                                                                                                                                                 |
-| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0    | `validate:complete` reached. In `--json` mode the same exit code applies regardless of run outcome — read `report.status` (`'complete'` or `'failed'`) for the verdict. |
-| 1    | `validate:failed` reached, OR `--on-ambiguous=fail` paused on a `chat_prompt`. Suppressed in `--json` mode (consumers branch on `report.status`).                       |
-| 2    | Argument parsing error (invalid `--level`, `--on-ambiguous`, `--language`).                                                                                             |
+| Code | Meaning                                                                                                                    |
+| ---- | -------------------------------------------------------------------------------------------------------------------------- |
+| 0    | `validate:complete` reached, with or without `--json`.                                                                     |
+| 1    | `validate:failed` reached, OR `--on-ambiguous=fail` paused on a `chat_prompt`. With `--json`, the report is printed first. |
+| 2    | Argument parsing error (invalid `--level`, `--on-ambiguous`, `--language`).                                                |
 
 ## Auth & key types
 

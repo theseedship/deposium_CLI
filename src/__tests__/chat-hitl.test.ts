@@ -9,6 +9,7 @@
  */
 
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
+import { stdoutIsTerminal } from './helpers/terminal';
 import type { AgentResumePayload, SSEChatPrompt } from '../client/mcp-client';
 
 // Silence chalk in assertions
@@ -548,6 +549,7 @@ describe('runChatTurn', () => {
   // row 0. Doing the up-loop first leaves the bottom draft row leaking
   // below the canonical answer.
   test('answer_replace — clears the bottom draft row first, then N rows up (no off-by-one)', async () => {
+    stdoutIsTerminal();
     const { runChatTurn } = await import('../chat');
     // 3-row draft: "AI: line0" / "line1" / "line2" → 2 newlines.
     const client = makeFakeClient([

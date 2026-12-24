@@ -64,6 +64,7 @@ deposium auth status
   `DEPOSIUM_API_KEY env var`).
 - Validates the key with the server.
 - Displays the configured Deposium URL.
+- Exits with code 0 only when the server accepts the key, and with code 1 otherwise.
 
 ## Authentication Flow
 

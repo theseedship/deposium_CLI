@@ -10,8 +10,9 @@ import {
   resolveSpace,
   runMcpTool,
 } from '../utils/command-helpers';
+import { mcpErrorMessage, toolAnswer } from '../utils/mcp-content';
 import { parseIntOrThrow } from '../utils/parsers';
-import { terminalData } from '../utils/terminal-text';
+import { jsonText, terminalData } from '../utils/terminal-text';
 
 /** OpenBench category information */
 interface BenchmarkCategory {
@@ -39,6 +40,16 @@ interface BenchmarkRunResponse {
   timestamp: string;
   metrics?: Record<string, unknown>;
   errors?: string[];
+}
+
+/** The data of the tool, out of its MCP envelope and safe to print. */
+const readAnswer = <T>(content: unknown): T =>
+  terminalData(parseAPIResponse<T>(toolAnswer(content)));
+
+function readScore(content: unknown): BenchmarkRunResponse {
+  const data = readAnswer<BenchmarkRunResponse | undefined>(content);
+  if (typeof data?.score !== 'number') throw new Error('The server returned no score.');
+  return data;
 }
 
 export const benchmarkCommand = new Command('benchmark')
@@ -98,9 +109,9 @@ benchmarkCommand
       );
 
       // Parse and display categories nicely
-      const data = terminalData(parseAPIResponse<BenchmarkListResponse>(content));
+      const data = readAnswer<BenchmarkListResponse>(content);
 
-      if (options.format === 'table' && data.categories) {
+      if (options.format === 'table' && data?.categories) {
         console.log(chalk.cyan('Categories:'));
         for (const [key, category] of Object.entries(data.categories)) {
           console.log(`  ${chalk.yellow(key)}: ${category.name}`);
@@ -157,10 +168,8 @@ benchmarkCommand
         { label: 'Benchmark', spinner: commandProgress(options) }
       );
 
-      // Parse and display score prominently
-      const data = terminalData(parseAPIResponse<BenchmarkRunResponse>(content));
-
       if (options.format === 'table') {
+        const data = readScore(content);
         const scoreColor = data.score >= 0.8 ? 'green' : data.score >= 0.6 ? 'yellow' : 'red';
         const scorePercent = (data.score * 100).toFixed(1);
 
@@ -283,13 +292,10 @@ benchmarkCommand
         { label: 'Corpus evaluation', spinner: commandProgress(options) }
       );
 
-      // Parse and display results
-      const data = terminalData(parseAPIResponse<BenchmarkRunResponse>(content));
-
       if (options.format !== 'table') {
         formatOutput(content, options.format);
       } else {
-        displayCorpusEvalResults(data, {
+        displayCorpusEvalResults(readScore(content), {
           tenant: tenantId ?? 'resolved by server',
           space: spaceId,
         });
@@ -347,14 +353,9 @@ benchmarkCommand
             { spinner: false }
           );
 
-          if (!result.isError) {
-            const data = terminalData(parseAPIResponse<BenchmarkRunResponse>(result.content));
-            results.push({
-              model,
-              score: data.score,
-              duration: data.duration_seconds ?? 0,
-            });
-          }
+          if (result.isError) throw new Error(mcpErrorMessage(result.content));
+          const data = readScore(result.content);
+          results.push({ model, score: data.score, duration: data.duration_seconds ?? 0 });
         } catch (error: unknown) {
           console.error(chalk.yellow(`  ⚠️  ${model}: ${getErrorMessage(error)}`));
         }
@@ -362,9 +363,10 @@ benchmarkCommand
 
       // Sort by score and display comparison
       results.sort((a, b) => b.score - a.score);
+      if (!results.length) process.exitCode = 1;
 
       if (isJson(options)) {
-        console.log(JSON.stringify(results, null, 2));
+        console.log(jsonText(results));
         return;
       }
 

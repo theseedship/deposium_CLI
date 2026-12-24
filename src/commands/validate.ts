@@ -26,7 +26,7 @@ import { initializeCommand, withErrorHandling } from '../utils/command-helpers';
 import { handleValidateChatPrompt } from '../utils/validate-hitl-form';
 import { uploadFileForValidate } from '../utils/validate-file-upload';
 import { renderValidateEvent } from '../client/validate-events';
-import { terminalData, terminalText } from '../utils/terminal-text';
+import { jsonText, terminalData, terminalText } from '../utils/terminal-text';
 
 const VALID_LEVELS = ['1', '2', 'both'] as const;
 const VALID_ON_AMBIGUOUS = ['prompt', 'fail', 'dump'] as const;
@@ -144,13 +144,17 @@ function makeChatPromptHandler(
  * because the renderer logs straight to stdout (no return value); silent /
  * verbose toggles come from the command flags.
  */
-function makeEventHandler(opts: { silent: boolean; verbose: boolean }) {
+function makeEventHandler(opts: {
+  silent: boolean;
+  verbose: boolean;
+  print: (line: string) => void;
+}) {
   return <E extends ValidateEventName>(name: E, payload: ValidateEvents[E]): void => {
     const line = renderValidateEvent(name, terminalData(payload), {
       silent: opts.silent,
       verbose: opts.verbose,
     });
-    if (line !== null) console.log(line);
+    if (line !== null) opts.print(line);
   };
 }
 
@@ -185,10 +189,13 @@ export const validateCommand = new Command('validate')
       const language = parseLanguage(options.language);
       const verbose = options.verbose === true;
 
-      const { baseUrl, apiKey, client } = await initializeCommand();
+      // `dump` writes the question of the server as JSON on stdout: nothing else goes there.
+      const machineReadable = json || onAmbiguous === 'dump';
+      const print = machineReadable ? console.error : console.log;
+      const { baseUrl, apiKey, client } = await initializeCommand({ machineReadable });
 
       if (!json) {
-        console.log(
+        print(
           chalk.gray(
             `[validate] dossier=${dossierId} level=${level} ` +
               `on-ambiguous=${onAmbiguous}${
@@ -206,7 +213,7 @@ export const validateCommand = new Command('validate')
         ...(options.runId ? { run_id: options.runId } : {}),
       };
 
-      const onEvent = makeEventHandler({ silent: json, verbose });
+      const onEvent = makeEventHandler({ silent: json, verbose, print });
       const onChatPrompt = makeChatPromptHandler({
         baseUrl,
         apiKey,
@@ -224,15 +231,14 @@ export const validateCommand = new Command('validate')
         // Stream-only mode wouldn't have printed anything — fetch the
         // canonical report and pipe to stdout.
         const report = await client.fetchValidateReport(run_id);
-        console.log(JSON.stringify(report, null, 2));
+        console.log(jsonText(report));
       }
 
       // Exit code: 0 on complete, 1 on failed. Propagated in --json mode
       // too — the report on stdout carries `status`, but CI scripts that
       // pipe to `jq` and check `$?` need a non-zero exit to fail fast
       // without parsing the body.
-      if (status === 'failed') {
-        process.exit(1);
-      }
+      // `process.exit` would cut a long report that a pipe has not read yet.
+      if (status === 'failed') process.exitCode = 1;
     })
   );
