@@ -42,7 +42,7 @@ async function writeNotes(total: number): Promise<string[]> {
   return names;
 }
 
-async function send(options: { maxCostCents?: number } = {}) {
+async function send({ resend, ...options }: { maxCostCents?: number; resend?: boolean } = {}) {
   const { files } = await fingerprint((await collectFiles([docs])).files);
   const client = new MCPClient(url, 'key', { maxRetries: 0 });
   const journal = UploadJournal.open({ server: url });
@@ -52,6 +52,7 @@ async function send(options: { maxCostCents?: number } = {}) {
     ...options,
     sleep: async (ms: number) => void waits.push(ms),
   };
+  if (resend) return runUpload(files, run);
   const known = await stillOnServer(files, run);
   const settled = await settleUnconfirmed(files, run);
   const done = new Set([...known, ...settled].map(({ file }) => file.key));
@@ -333,16 +334,40 @@ describe('with a server that knows upload keys', () => {
     expect(server.balance).toBe(100_000 - 10 * 12);
   });
 
-  test('sends a lost file again under the same key, and a refused one under a new key', async () => {
+  test('keeps the key of a lost file through a refusal, and gives a new one to --resend', async () => {
     await writeNotes(1);
     server.replies.push({ status: 502, body: '' }, { status: 429, body: { error: 'slow down' } });
     await send();
 
     const keys = server.uploads.map(({ files }) => files[0].upload_key);
     expect(keys).toHaveLength(3);
-    expect(keys[1]).toBe(keys[0]);
-    expect(keys[2]).not.toBe(keys[1]);
+    // The lost request may still arrive after the refusal: one key, one copy.
+    expect(new Set(keys).size).toBe(1);
     expect(server.documents).toHaveLength(1);
+
+    await send({ resend: true });
+    expect(server.uploads.at(-1)?.files[0].upload_key).not.toBe(keys[0]);
+    expect(server.documents).toHaveLength(2);
+  });
+
+  test('reports the files still being stored when the limit is reached', async () => {
+    const [kept, busy] = await writeNotes(2);
+    server.replies.push({
+      status: 200,
+      body: {
+        batch_id: 'b',
+        status: 'completed',
+        total_cost_cents: 0,
+        files: [
+          { name: kept, status: 'uploaded', file_id: 7, already_uploaded: true },
+          { name: busy, status: 'pending', code: 'UPLOAD_IN_PROGRESS' },
+        ],
+      },
+    });
+    const outcome = await send({ maxCostCents: 12 });
+    expect(outcome.sent.map(({ id }) => id)).toEqual(['7']);
+    expect(outcome.notSent.map(({ name }) => name)).toEqual([busy]);
+    expect(outcome.stopped?.reason).toBe('budget');
   });
 
   test('comes back to a file the server says it is still storing', async () => {
@@ -538,6 +563,7 @@ describe('waiting for the end of the indexing', () => {
     expect(outcome.files.map(({ state }) => state)).toEqual(['ready', 'indexing']);
     expect(asked[0]).toEqual(['1', '2']);
     expect(asked.slice(1).every((ids) => ids.join() === '2')).toBe(true);
-    expect(time).toBeLessThanOrEqual(20_000);
+    // The whole time is used, and the state is read one last time at the end.
+    expect(time).toBe(20_000);
   });
 });

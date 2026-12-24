@@ -348,6 +348,7 @@ class UploadRun {
         const answer = await this.post(left);
         sending = false;
         left = await this.accept(left, answer);
+        if (this.outcome.stopped) this.outcome.notSent.push(...left);
         if (!left.length || this.outcome.stopped) return;
         // An earlier request is still storing them: ask again a little later.
         if (attempt === RETRY_DELAYS.length)

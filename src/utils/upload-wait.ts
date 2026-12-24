@@ -96,8 +96,10 @@ export async function waitUntilReady(
     if (!unfinished.length) return state;
     if (!latest.automaticIndexing && unfinished.every((file) => file.state === 'waiting'))
       return { ...state, stopped: 'not_automatic' };
-    if (now() + delay > deadline) return { ...state, stopped: 'timeout' };
+    const left = deadline - now();
+    if (left <= 0) return { ...state, stopped: 'timeout' };
     pending = unfinished.map((file) => String(file.id));
-    await sleep(delay);
+    // The last question is asked when the time is over, not before.
+    await sleep(Math.min(delay, left));
   }
 }

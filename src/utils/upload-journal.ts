@@ -54,6 +54,12 @@ export class UploadJournal {
   /** Fingerprint → document ID. */
   readonly sent = new Map<string, string>();
   readonly unconfirmed = new Map<string, UnconfirmedFile>();
+  /**
+   * Fingerprint → upload key, until the server confirms the file. A refusal keeps
+   * the key: an earlier request without an answer may still arrive, and the
+   * server stores only one file under the same key.
+   */
+  private readonly uploadKeys = new Map<string, string>();
 
   private constructor(private readonly file: string) {}
 
@@ -76,8 +82,7 @@ export class UploadJournal {
     const at = Date.now();
     this.write(
       files.map(({ key }) => {
-        // The same name as long as nobody knows whether the server has the file.
-        const uploadKey = this.unconfirmed.get(key)?.uploadKey ?? randomUUID();
+        const uploadKey = this.uploadKeys.get(key) ?? randomUUID();
         return { state: 'sending', key, since, at, uploadKey };
       })
     );
@@ -94,9 +99,13 @@ export class UploadJournal {
 
   private apply(line: JournalLine): void {
     this.unconfirmed.delete(line.key);
-    if (line.state === 'sending')
+    if (line.state === 'sending') {
       this.unconfirmed.set(line.key, { since: line.since, at: line.at, uploadKey: line.uploadKey });
-    else if (line.state === 'sent') this.sent.set(line.key, line.id);
+      if (line.uploadKey) this.uploadKeys.set(line.key, line.uploadKey);
+    } else if (line.state === 'sent') {
+      this.sent.set(line.key, line.id);
+      this.uploadKeys.delete(line.key);
+    }
   }
 
   private write(lines: JournalLine[]): void {
