@@ -12,6 +12,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { getConfigPath } from './config';
 import { tr } from './i18n';
+import { canonicalId } from './space-ref';
 import type { PreparedFile } from './upload-files';
 
 export interface UploadDestination {
@@ -41,6 +42,47 @@ export function uploadFolder(): string {
   return folder;
 }
 
+/** The same server, however its address is written. */
+function sameServer(server: string): string {
+  try {
+    const { origin, pathname } = new URL(server);
+    return origin + pathname.replace(/\/+$/, '');
+  } catch {
+    return server;
+  }
+}
+
+/**
+ * The journal of a destination, then the ones of former versions: they gave another
+ * journal to an address that ends with `/` and to an ID in capitals. Forgetting them
+ * would send, and charge, the same files again. `typed` has the IDs as the user wrote
+ * them: nothing else leads to the journal of an ID in mixed case.
+ */
+function journalNames(
+  { server, spaceId = '', folderId = '' }: UploadDestination,
+  typed: Partial<UploadDestination>
+): string[] {
+  const address = sameServer(server);
+  const spellings = (id: string, written = id): string[] => [
+    canonicalId(id),
+    id.toLowerCase(),
+    id.toUpperCase(),
+    id,
+    written,
+  ];
+  const name = (...parts: string[]): string =>
+    `${createHash('sha256').update(JSON.stringify(parts)).digest('hex').slice(0, 32)}.jsonl`;
+  const names = [address, `${address}/`, server].flatMap((url) =>
+    spellings(spaceId, typed.spaceId).flatMap((space) =>
+      spellings(folderId, typed.folderId).map((folder) => name(url, space, folder))
+    )
+  );
+  return [...new Set(names)];
+}
+
+/** The list of sent files cannot be written: a full disk, or a folder without permission. */
+export class JournalError extends Error {}
+
 function parseLine(line: string): JournalLine | undefined {
   try {
     const value = JSON.parse(line) as JournalLine;
@@ -61,23 +103,41 @@ export class UploadJournal {
    */
   private readonly uploadKeys = new Map<string, string>();
 
+  /** The last line of the file has no end. */
+  private cutLine = false;
+
   private constructor(private readonly file: string) {}
 
-  static open(destination: UploadDestination): UploadJournal {
-    const id = createHash('sha256')
-      .update(
-        JSON.stringify([destination.server, destination.spaceId ?? '', destination.folderId ?? ''])
-      )
-      .digest('hex')
-      .slice(0, 32);
-    const journal = new UploadJournal(path.join(uploadFolder(), `${id}.jsonl`));
-    const text = fs.existsSync(journal.file) ? fs.readFileSync(journal.file, 'utf8') : '';
-    for (const line of text.split('\n').map(parseLine)) if (line) journal.apply(line);
-    // Close a line cut by a crash, so that the next one is readable.
-    if (text && !text.endsWith('\n')) fs.appendFileSync(journal.file, '\n');
+  static open(
+    destination: UploadDestination,
+    typed: Partial<UploadDestination> = {}
+  ): UploadJournal {
+    const [current, ...former] = journalNames(destination, typed).map((name) =>
+      path.join(uploadFolder(), name)
+    );
+    const journal = new UploadJournal(current);
+    const read = (file: string): string =>
+      fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+    const linesOf = (text: string): JournalLine[] =>
+      text
+        .split('\n')
+        .map(parseLine)
+        .filter((line) => line !== undefined);
+    const text = read(current);
+    // A line cut by a crash must be closed, so that the next one is readable.
+    journal.cutLine = Boolean(text) && !text.endsWith('\n');
+    const own = linesOf(text);
+    for (const line of own) journal.apply(line);
+    // What only a former journal knows is copied: the next command may write the ID in
+    // another way, that does not lead to it. For the rest, the current one is right.
+    const known = new Set(own.map(({ key }) => key));
+    journal.note(
+      former.flatMap((file) => linesOf(read(file))).filter(({ key }) => !known.has(key))
+    );
     return journal;
   }
 
+  /** Written before anything leaves. Throws a `JournalError` when it cannot be. */
   sending(files: PreparedFile[], since: string | undefined): void {
     const at = Date.now();
     this.write(
@@ -89,12 +149,25 @@ export class UploadJournal {
   }
 
   confirm(entries: Array<{ key: string; id: string }>): void {
-    this.write(entries.map(({ key, id }) => ({ state: 'sent', key, id })));
+    this.note(entries.map(({ key, id }) => ({ state: 'sent', key, id })));
   }
 
   /** The server does not have these files: nothing to look for next time. */
   release(files: Array<{ key: string }>): void {
-    this.write(files.map(({ key }) => ({ state: 'not_sent', key })));
+    this.note(files.map(({ key }) => ({ state: 'not_sent', key })));
+  }
+
+  /**
+   * Record an answer. When the disk is full, the files stay marked as "leaving" on it:
+   * the next run asks the server about them, and none is sent twice.
+   */
+  private note(lines: JournalLine[]): void {
+    try {
+      this.write(lines);
+    } catch (error) {
+      if (!(error instanceof JournalError)) throw error;
+      for (const line of lines) this.apply(line);
+    }
   }
 
   private apply(line: JournalLine): void {
@@ -110,12 +183,27 @@ export class UploadJournal {
 
   private write(lines: JournalLine[]): void {
     if (!lines.length) return;
-    const handle = fs.openSync(this.file, 'a', 0o600);
     try {
-      fs.writeSync(handle, lines.map((line) => `${JSON.stringify(line)}\n`).join(''));
-      fs.fsyncSync(handle);
-    } finally {
-      fs.closeSync(handle);
+      const handle = fs.openSync(this.file, 'a', 0o600);
+      try {
+        const text = lines.map((line) => `${JSON.stringify(line)}\n`).join('');
+        const start = this.cutLine ? '\n' : '';
+        this.cutLine = true;
+        fs.writeFileSync(handle, start + text);
+        this.cutLine = false;
+        fs.fsyncSync(handle);
+      } finally {
+        fs.closeSync(handle);
+      }
+    } catch (error) {
+      throw new JournalError(
+        tr(
+          'The list of sent files cannot be written ({0}). Free some space or check the permissions of {1}.',
+          (error as NodeJS.ErrnoException).code ?? String(error),
+          this.file
+        ),
+        { cause: error }
+      );
     }
     for (const line of lines) this.apply(line);
   }

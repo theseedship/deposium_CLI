@@ -12,7 +12,7 @@ import type { UploadEstimate } from '../client/types';
 import { formatOutput } from '../utils/formatter';
 import { initializeCommand, isJson, withErrorHandling } from '../utils/command-helpers';
 import { getLanguage, tr } from '../utils/i18n';
-import { spaceIdOf } from '../utils/space-ref';
+import { canonicalId, spaceIdOf } from '../utils/space-ref';
 import { terminalText } from '../utils/terminal-text';
 import {
   collectFiles,
@@ -72,7 +72,12 @@ interface UploadPlan {
 /** An interrupted request older than this has ended on the server. */
 const REQUEST_ENDED_AFTER = 30 * 60_000;
 const SHOWN = 10;
-const EXPECTED: ReadonlySet<string> = new Set(['too_large', 'protected', 'unreadable']);
+const EXPECTED: ReadonlySet<string> = new Set([
+  'too_large',
+  'protected',
+  'unreadable',
+  'no_access',
+]);
 
 export function parseEuros(value: string): number {
   const amount = Number(value.replace(',', '.'));
@@ -282,11 +287,13 @@ export async function uploadFiles(
   const json = isJson(options);
   const { client, baseUrl } = await initializeCommand({ machineReadable: json });
   const spaceId = space ? await spaceIdOf(client, space) : undefined;
-  const destination = { spaceId, folderId: options.folderId };
+  const folderId = options.folderId && canonicalId(options.folderId);
+  const destination = { spaceId, folderId };
 
   const unlock = lockUploads();
   try {
-    const journal = UploadJournal.open({ server: baseUrl, ...destination });
+    const typed = { spaceId: space?.trim(), folderId: options.folderId };
+    const journal = UploadJournal.open({ server: baseUrl, ...destination }, typed);
     const spinner = ora({ isSilent: json }).start(tr('Reading files…'));
     let plan: UploadPlan;
     try {

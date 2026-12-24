@@ -249,6 +249,17 @@ describe('files command', () => {
   // rm
   // ============================================================================
   describe('rm', () => {
+    it.each(['', '..', '1/2', ' '])('refuses %j before it deletes anything', async (id) => {
+      exitSpy.mockImplementation(() => {
+        throw new Error('exit');
+      });
+      await expect(
+        filesCommand.parseAsync(['node', 'test', 'rm', '2459', id, '--yes'])
+      ).rejects.toThrow('exit');
+      expect(mockDeleteDocument).not.toHaveBeenCalled();
+      expect(consoleErrorSpy.mock.calls.flat().join('')).toContain('Not a document ID');
+    });
+
     it('with --yes skips prompt and deletes', async () => {
       mockDeleteDocument.mockResolvedValue({ ok: true });
       await filesCommand.parseAsync(['node', 'test', 'rm', '2459', '--yes', '--silent']);

@@ -1,9 +1,10 @@
 # Changelog
 
-## Unreleased
+## 3.6.0 — Safer uploads, and actions that run once
 
 ### Changed
 
+- `files upload` leaves out the `node_modules` folders it finds. Name one to send it.
 - A command that creates, changes or deletes something is sent once. When its answer is lost, the CLI says that the action may be done, instead of sending it again.
 - `ask --format json` adds `verification`: whether the server advises to check the answer, and why.
 - `ask` and `chat` write the final answer only when their output goes to a file or a pipe.
@@ -12,6 +13,13 @@
 
 ### Fixed
 
+- `files upload` recognizes the files already sent when the server address is written with or without a final `/`, or the ID of a space or folder in capitals. It sent them again, and they were charged again. The lists kept by former versions are still read.
+- A broken link, or a file you may not read, no longer stops the whole folder. It is left out and named, and the exit code is 1.
+- A file edited or removed between two attempts is not sent.
+- The upload stops, instead of waiting without end, when the server says for 15 minutes that it is still storing a file.
+- When the disk is full, the upload stops with a clear message and counts what the server stored.
+- `files rm` and `files show` refuse an empty ID or `..`. `files rm ""` said that a document was deleted.
+- `files status` and `--wait` report a file as missing when the server says nothing about it.
 - Ctrl+C and `SIGTERM` stop a command once, with the exit codes 130 and 143, and write nothing on stdout. One Ctrl+C is enough at the question that asks for the key.
 - Text from the server is cleaned everywhere before it reaches the terminal: severity of the notes, choices without a label, proposed values, and marks that reorder the text. A link always shows its address.
 - `health` and the lists fail with a clear message when the address is not a Deposium server. `health` said that everything was fine.

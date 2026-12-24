@@ -64,7 +64,9 @@ export const skipLabels = (): Record<SkipReason, string> => ({
   unreadable: tr('damaged, or not what its extension says'),
   too_large: tr('over 10 MB: send it from the app'),
   empty: tr('empty file'),
+  no_access: tr('cannot be opened: broken link, or no permission to read it'),
   outside_link: tr('link to a file outside the folder'),
+  dependencies: tr('folder of code libraries, left out whole'),
   duplicate: tr('second copy of the same file'),
 });
 

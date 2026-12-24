@@ -40,6 +40,9 @@ names and sizes of your documents, until two minutes pass without a new one.
   the credits left and the time to expect. `--dry-run` stops there.
 - A file that opens only with a password, a damaged PDF, or an Office file whose content
   does not match its extension is left out: it is not charged.
+- A broken link, or a file you may not read, is left out and named. The others are sent,
+  and the exit code is 1.
+- `node_modules` folders are left out. To send one, name it: `files upload ./node_modules`.
 - The time is an estimate. The CLI learns it from the uploads you waited for with `--wait`.
 - A folder gives its files in these formats, subfolders included. The subfolders are not
   recreated in Deposium.
