@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
 import { access, open, readFile, realpath, stat } from 'node:fs/promises';
 import * as path from 'node:path';
-import { Glob } from 'glob';
+import { Glob, Ignore, type IgnoreLike } from 'glob';
 import * as mimeTypes from 'mime-types';
 import { tr } from './i18n';
 
@@ -87,6 +87,22 @@ async function namedFolders(globber: Glob<{ absolute: true; nodir: true }>): Pro
 }
 
 /**
+ * The library folders a pattern names itself, as `app/node_modules` in
+ * `app/node_modules/**`. Those found further down are not named.
+ */
+function namedLibraries(globber: Glob<{ absolute: true; nodir: true }>): Ignore {
+  const named = globber.patterns.flatMap((pattern) => {
+    const whole = pattern.globString();
+    const found: string[] = [];
+    for (let part: typeof pattern | null = pattern; part; part = part.rest())
+      if (part.pattern() === LIBRARIES)
+        found.push(whole.slice(0, whole.length - (part.rest()?.globString().length ?? 0)));
+    return found;
+  });
+  return new Ignore(named, {});
+}
+
+/**
  * One argument: a file, a folder (all its files, subfolders included) or a
  * pattern. A folder and a pattern only cover the place they name: a link found
  * there must not pull in a file from elsewhere (an unpacked archive can hold
@@ -99,10 +115,10 @@ async function expand(input: string): Promise<{ files: string[]; skipped: Skippe
   const folder = found?.isDirectory();
   const libraries = new Set<string>();
   // Thousands of readme files that nobody wants to pay for. Named, they are sent.
-  const ignore = {
-    childrenIgnored: (entry: { name: string; fullpath(): string }): boolean => {
-      if (entry.name !== LIBRARIES || (!folder && input.includes(LIBRARIES))) return false;
-      if (folder && entry.fullpath() === path.resolve(input)) return false;
+  const ignore: IgnoreLike = {
+    childrenIgnored: (entry) => {
+      if (entry.name !== LIBRARIES) return false;
+      if (folder ? entry.fullpath() === path.resolve(input) : named.ignored(entry)) return false;
       libraries.add(entry.fullpath());
       return true;
     },
@@ -110,6 +126,7 @@ async function expand(input: string): Promise<{ files: string[]; skipped: Skippe
   const globber = folder
     ? new Glob('**/*', { cwd: input, absolute: true, nodir: true, ignore })
     : new Glob(input, { absolute: true, nodir: true, ignore });
+  const named = namedLibraries(globber);
   const bases = folder ? [await realpath(input)] : await namedFolders(globber);
 
   const files: string[] = [];

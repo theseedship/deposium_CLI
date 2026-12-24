@@ -8,7 +8,7 @@
 
 ### Fixed
 
-- `files upload` recognizes the files already sent when the server address is written with or without a final `/`, or the space ID in capitals. It sent them again, and they were charged again. The lists kept by former versions are still read.
+- `files upload` recognizes the files already sent when the server address is written with or without a final `/`, or the ID of a space or folder in capitals. It sent them again, and they were charged again. The lists kept by former versions are still read.
 - A broken link, or a file you may not read, no longer stops the whole folder. It is left out and named, and the exit code is 1.
 - A file edited or removed between two attempts is not sent.
 - The upload stops, instead of waiting without end, when the server says for 15 minutes that it is still storing a file.

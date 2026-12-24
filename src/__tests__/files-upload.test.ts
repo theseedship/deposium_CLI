@@ -629,6 +629,32 @@ describe('nothing is sent or charged twice', () => {
     expect(again.sent.get('open')).toBe('8');
   });
 
+  test('an ID that was written in mixed case leads to its former journal, then to the new one', async () => {
+    const mixed = { spaceId: 'AaAaaaaa-1111-4111-8111-111111111111', folderId: 'BbB' };
+    const folder = path.join(home.folder, '.deposium', 'uploads');
+    await mkdir(folder, { recursive: true });
+    const name = createHash('sha256')
+      .update(JSON.stringify([url, mixed.spaceId, mixed.folderId]))
+      .digest('hex');
+    await writeFile(
+      path.join(folder, `${name.slice(0, 32)}.jsonl`),
+      '{"state":"sent","key":"old","id":"7"}\n{"state":"sending","key":"open","at":1,"uploadKey":"k"}\n'
+    );
+    const destination = { server: url, spaceId: SPACE, folderId: 'bbb' };
+    expect(UploadJournal.open(destination).sent.size).toBe(0);
+    expect(UploadJournal.open(destination, mixed).sent.get('old')).toBe('7');
+    const later = UploadJournal.open(destination);
+    expect(later.sent.get('old')).toBe('7');
+    expect(later.unconfirmed.get('open')?.uploadKey).toBe('k');
+    // Copied once, and never over what happened since.
+    later.confirm([{ key: 'open', id: '8' }]);
+    const again = UploadJournal.open(destination, mixed);
+    expect(again.unconfirmed.size).toBe(0);
+    expect(again.sent.get('open')).toBe('8');
+    // The personal files are another destination.
+    expect(UploadJournal.open({ server: url }).sent.size).toBe(0);
+  });
+
   test('a file edited or removed between two attempts does not leave', async () => {
     const [edited, removed, kept] = await writeNotes(3);
     const post = vi.spyOn(MCPClient.prototype, 'uploadBatch').mockImplementationOnce(async () => {
@@ -693,6 +719,30 @@ describe('nothing is sent or charged twice', () => {
     expect(server.uploads).toHaveLength(0);
   });
 
+  test('a file stored next to one that never ends is counted as sent', async () => {
+    await writeNotes(2);
+    const journal = UploadJournal.open({ server: url });
+    const { files } = await fingerprint((await collectFiles([docs])).files);
+    journal.sending(files, undefined);
+    const [done, stuck] = files.map((file) => journal.unconfirmed.get(file.key)?.uploadKey);
+    const state = vi
+      .spyOn(MCPClient.prototype, 'filesStatus')
+      .mockImplementation(async ({ uploadKeys = [] }) => {
+        const all = [
+          { upload_key: done, state: 'stored', file_id: 41 },
+          { upload_key: stuck, state: 'in_progress' },
+        ];
+        return { uploads: all.filter((one) => uploadKeys.includes(one.upload_key!)) } as never;
+      });
+    const outcome = await send({ resend: true });
+    state.mockRestore();
+    expect(outcome.sent.map(({ file, id }) => [file.name, id])).toEqual([[files[0].name, '41']]);
+    expect(outcome.notSent.map((file) => file.name)).toEqual([files[1].name]);
+    expect(outcome.costCents).toBeGreaterThan(0);
+    expect(outcome.stopped?.reason).toBe('connection');
+    expect(server.uploads).toHaveLength(0);
+  });
+
   test('an ID that the server leaves out is missing, not ready', async () => {
     const client = {
       filesStatus: async () => ({
@@ -737,4 +787,26 @@ test('code libraries are left out of a folder, and sent when they are named', as
   }
   for (const input of [library, `${docs}/app/node_modules/**/*.md`])
     expect((await collectFiles([input])).files.map((found) => found.name)).toEqual(['README.md']);
+});
+
+test('a pattern names a library folder by its whole name, and only that one', async () => {
+  // A parent folder with a close name, then a library inside a named library.
+  const project = path.join(docs, 'node_modules-backup');
+  const library = path.join(project, 'node_modules');
+  const nested = path.join(library, 'dep', 'node_modules');
+  await mkdir(path.join(nested, 'deep'), { recursive: true });
+  await writeFile(path.join(project, 'mine.md'), 'mine');
+  await writeFile(path.join(library, 'dep', 'dep.md'), 'dep');
+  await writeFile(path.join(nested, 'deep', 'deep.md'), 'deep');
+  const found = async (input: string) => {
+    const { files, skipped } = await collectFiles([input]);
+    return [files.map(({ name }) => name).sort(), skipped.map((left) => left.path)];
+  };
+  expect(await found(`${project}/**/*.md`)).toEqual([['mine.md'], [library]]);
+  expect(await found(`${library}/**/*.md`)).toEqual([['dep.md'], [nested]]);
+  expect(await found(`${library}/dep/**/*.md`)).toEqual([['dep.md'], [nested]]);
+  expect(await found(`${project}/{node_modules,other}/**/*.md`)).toEqual([['dep.md'], [nested]]);
+  expect(await found(`${docs}/**/node_modules/**/*.md`)).toEqual([['deep.md', 'dep.md'], []]);
+  const relative = path.relative(process.cwd(), library);
+  expect(await found(`${relative}/**/*.md`)).toEqual([['dep.md'], [nested]]);
 });

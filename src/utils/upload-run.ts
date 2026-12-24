@@ -148,7 +148,12 @@ async function findStored(
 }
 
 /** The server has not finished an earlier request: sending more would not help. */
-class StillStoringError extends Error {}
+class StillStoringError extends Error {
+  /** `stored`: the files of the same request that it has finished with. */
+  constructor(readonly stored: SentFile[]) {
+    super(tr('The server is still storing these files.'));
+  }
+}
 
 /**
  * Ask the server about the keys of these files, and wait for those it is still
@@ -184,7 +189,7 @@ async function askByKey(
     if (!inProgress) return stored;
     if (checks > IN_PROGRESS_CHECKS) {
       journal.confirm(stored.map(({ file, id }) => ({ key: file.key, id })));
-      throw new StillStoringError(tr('The server is still storing these files.'));
+      throw new StillStoringError(stored);
     }
     await sleep(IN_PROGRESS_DELAY);
   }
@@ -369,8 +374,6 @@ class UploadRun {
         await this.waitBefore(attempt, undefined);
       } catch (error) {
         if (error instanceof JournalError) return this.stop(left, 'errors', getErrorMessage(error));
-        if (error instanceof StillStoringError)
-          return this.stop(left, 'connection', getErrorMessage(error));
         const verdict = sending || error instanceof MCPAuthError ? verdictOf(error) : 'check';
         // Only a request that left can tell that the server has none of its files.
         if (sending && verdict !== 'check') journal.release(left);
@@ -385,13 +388,19 @@ class UploadRun {
 
   /** The files left to send, without those the server kept before a cut. */
   private async withoutStored(files: PreparedFile[]): Promise<PreparedFile[]> {
-    const stored = await settleUnconfirmed(files, this.options);
+    let busy: StillStoringError | undefined;
+    const stored = await settleUnconfirmed(files, this.options).catch((error: unknown) => {
+      if (!(error instanceof StillStoringError)) throw error;
+      busy = error;
+      return error.stored;
+    });
     this.outcome.sent.push(...stored);
     const done = new Set(stored.map(({ file }) => file.key));
     const left = files.filter((file) => !done.has(file.key));
     await this.countRecovered(stored);
-    if (!this.outcome.stopped) return left;
-    this.outcome.notSent.push(...left);
+    if (this.outcome.stopped) this.outcome.notSent.push(...left);
+    else if (busy) this.stop(left, 'connection', busy.message);
+    else return left;
     return [];
   }
 

@@ -12,6 +12,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { getConfigPath } from './config';
 import { tr } from './i18n';
+import { canonicalId } from './space-ref';
 import type { PreparedFile } from './upload-files';
 
 export interface UploadDestination {
@@ -54,14 +55,27 @@ function sameServer(server: string): string {
 /**
  * The journal of a destination, then the ones of former versions: they gave another
  * journal to an address that ends with `/` and to an ID in capitals. Forgetting them
- * would send, and charge, the same files again.
+ * would send, and charge, the same files again. `typed` has the IDs as the user wrote
+ * them: nothing else leads to the journal of an ID in mixed case.
  */
-function journalNames({ server, spaceId = '', folderId = '' }: UploadDestination): string[] {
+function journalNames(
+  { server, spaceId = '', folderId = '' }: UploadDestination,
+  typed: Partial<UploadDestination>
+): string[] {
   const address = sameServer(server);
+  const spellings = (id: string, written = id): string[] => [
+    canonicalId(id),
+    id.toLowerCase(),
+    id.toUpperCase(),
+    id,
+    written,
+  ];
   const name = (...parts: string[]): string =>
     `${createHash('sha256').update(JSON.stringify(parts)).digest('hex').slice(0, 32)}.jsonl`;
   const names = [address, `${address}/`, server].flatMap((url) =>
-    [spaceId.toLowerCase(), spaceId.toUpperCase(), spaceId].map((id) => name(url, id, folderId))
+    spellings(spaceId, typed.spaceId).flatMap((space) =>
+      spellings(folderId, typed.folderId).map((folder) => name(url, space, folder))
+    )
   );
   return [...new Set(names)];
 }
@@ -94,18 +108,32 @@ export class UploadJournal {
 
   private constructor(private readonly file: string) {}
 
-  static open(destination: UploadDestination): UploadJournal {
-    const [current, ...former] = journalNames(destination).map((name) =>
+  static open(
+    destination: UploadDestination,
+    typed: Partial<UploadDestination> = {}
+  ): UploadJournal {
+    const [current, ...former] = journalNames(destination, typed).map((name) =>
       path.join(uploadFolder(), name)
     );
     const journal = new UploadJournal(current);
-    // The current one last: it knows what became of the files the former ones left open.
-    for (const file of [...former, current]) {
-      const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
-      for (const line of text.split('\n').map(parseLine)) if (line) journal.apply(line);
-      // A line cut by a crash must be closed, so that the next one is readable.
-      if (file === current) journal.cutLine = Boolean(text) && !text.endsWith('\n');
-    }
+    const read = (file: string): string =>
+      fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+    const linesOf = (text: string): JournalLine[] =>
+      text
+        .split('\n')
+        .map(parseLine)
+        .filter((line) => line !== undefined);
+    const text = read(current);
+    // A line cut by a crash must be closed, so that the next one is readable.
+    journal.cutLine = Boolean(text) && !text.endsWith('\n');
+    const own = linesOf(text);
+    for (const line of own) journal.apply(line);
+    // What only a former journal knows is copied: the next command may write the ID in
+    // another way, that does not lead to it. For the rest, the current one is right.
+    const known = new Set(own.map(({ key }) => key));
+    journal.note(
+      former.flatMap((file) => linesOf(read(file))).filter(({ key }) => !known.has(key))
+    );
     return journal;
   }
 

@@ -3,7 +3,10 @@ import type { MCPSpace } from '../client/types';
 import { tr } from './i18n';
 import { terminalText } from './terminal-text';
 
-const SPACE_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+/** The same ID, in capitals or not: the server writes it without. */
+export const canonicalId = (id: string): string => (UUID.test(id) ? id.toLowerCase() : id);
 
 /** Find a space by ID, then by exact name, then by name whatever its case. */
 export function findSpace(spaces: MCPSpace[], reference: string): MCPSpace {
@@ -34,7 +37,5 @@ export async function spaceIdOf(
   reference: string
 ): Promise<string> {
   const wanted = reference.trim();
-  return SPACE_ID.test(wanted)
-    ? wanted.toLowerCase()
-    : findSpace(await client.listSpaces(), wanted).id;
+  return UUID.test(wanted) ? canonicalId(wanted) : findSpace(await client.listSpaces(), wanted).id;
 }
