@@ -16,13 +16,15 @@ import { spaceIdOf } from '../utils/space-ref';
 import { terminalText } from '../utils/terminal-text';
 import {
   collectFiles,
-  countPages,
   fingerprint,
+  inspectFiles,
   type PreparedFile,
   type SkippedFile,
-  type SkipReason,
 } from '../utils/upload-files';
 import { lockUploads, UploadJournal } from '../utils/upload-journal';
+import { progressBar, timeLeft } from '../utils/progress-bar';
+import { learnPace, secondsPerFile } from '../utils/upload-pace';
+import { count, euros, printReport, printSome } from '../utils/upload-report';
 import {
   FILES_PER_BATCH,
   runUpload,
@@ -43,12 +45,16 @@ import {
 
 export interface UploadOptions {
   space?: string;
+  /** Shown instead of the space ID. */
+  spaceName?: string;
   folderId?: string;
   personal?: boolean;
   maxCost?: number;
   resend?: boolean;
   dryRun?: boolean;
   yes?: boolean;
+  /** Ask even for a few files, as the menu does. */
+  confirm?: boolean;
   /** Wait for the end of the indexing, at most `waitTimeout` minutes. */
   wait?: boolean;
   waitTimeout?: number;
@@ -66,29 +72,7 @@ interface UploadPlan {
 /** An interrupted request older than this has ended on the server. */
 const REQUEST_ENDED_AFTER = 30 * 60_000;
 const SHOWN = 10;
-
-const skipLabels = (): Record<SkipReason, string> => ({
-  format: tr('format not supported'),
-  empty: tr('empty file'),
-  too_large: tr('over 10 MB'),
-  outside_link: tr('link to a file outside the folder'),
-  duplicate: tr('second copy of the same file'),
-});
-
-const locale = (): string => (getLanguage() === 'fr' ? 'fr-FR' : 'en-IE');
-const euros = (cents: number): string =>
-  new Intl.NumberFormat(locale(), { style: 'currency', currency: 'EUR' }).format(cents / 100);
-const count = (value: number): string => new Intl.NumberFormat(locale()).format(value);
-/** In KB below one MB: a folder of short notes must not read "0 MB". */
-export const totalSize = (files: Array<{ size: number }>): string => {
-  const kilobytes = Math.ceil(files.reduce((sum, file) => sum + file.size, 0) / 1024);
-  const [value, unit] = kilobytes < 1024 ? [kilobytes, 'kilobyte'] : [kilobytes / 1024, 'megabyte'];
-  return new Intl.NumberFormat(locale(), {
-    style: 'unit',
-    unit,
-    maximumFractionDigits: 1,
-  }).format(value);
-};
+const EXPECTED: ReadonlySet<string> = new Set(['too_large', 'protected', 'unreadable']);
 
 export function parseEuros(value: string): number {
   const amount = Number(value.replace(',', '.'));
@@ -97,45 +81,10 @@ export function parseEuros(value: string): number {
   return amount;
 }
 
-/** Print a few lines, then how many are not shown. */
-function printSome(lines: string[]): void {
-  for (const line of lines.slice(0, SHOWN)) console.log(chalk.gray(`   ${line}`));
-  if (lines.length > SHOWN)
-    console.log(chalk.gray(`   ${tr('… and {0} more', count(lines.length - SHOWN))}`));
-}
-
-function printPlan(plan: UploadPlan, destination: string): void {
-  const { toSend, alreadySent, skipped, estimate } = plan;
-  console.log(chalk.bold(tr('\n📤 Upload to {0}', terminalText(destination))));
-  console.log(tr('   To send: {0} file(s), {1}', count(toSend.length), totalSize(toSend)));
-  if (alreadySent.length)
-    console.log(tr('   Already sent: {0} file(s), not sent again', count(alreadySent.length)));
-  for (const [reason, label] of Object.entries(skipLabels())) {
-    const paths = skipped.filter((file) => file.reason === reason).map((file) => file.path);
-    if (!paths.length) continue;
-    console.log(chalk.yellow(tr('   Left out, {0}: {1}', label, count(paths.length))));
-    if (reason !== 'format') printSome(paths.map(terminalText));
-  }
-  if (!toSend.length) return;
-  if (!estimate) {
-    console.log(tr('   Price: this server does not give it before the upload.'));
-    return;
-  }
-  const { pages, cost_cents, balance_cents } = estimate;
-  console.log(tr('   Price: about {0} for {1} page(s)', euros(cost_cents), count(pages)));
-  if (balance_cents === null) return;
-  console.log(tr('   Your credits: {0}', euros(balance_cents)));
-  if (balance_cents < cost_cents)
-    console.log(
-      chalk.yellow(
-        tr('   Not enough for all: the upload stops when they run out, and continues later.')
-      )
-    );
-}
-
-/** More than one batch: a mistake would be long and costly. */
-async function confirmLargeUpload(files: number, options: UploadOptions): Promise<boolean> {
-  if (files <= FILES_PER_BATCH || options.yes) return true;
+/** More than one batch: a mistake would be long and costly. The menu always asks. */
+async function confirmUpload(plan: UploadPlan, options: UploadOptions): Promise<boolean> {
+  const files = plan.toSend.length;
+  if (options.yes || (files <= FILES_PER_BATCH && !options.confirm)) return true;
   if (isJson(options) || !process.stdin.isTTY) {
     if (options.maxCost !== undefined) return true;
     throw new Error(
@@ -146,7 +95,9 @@ async function confirmLargeUpload(files: number, options: UploadOptions): Promis
     {
       type: 'confirm',
       name: 'confirmed',
-      message: tr('Send {0} files?', count(files)),
+      message: plan.estimate
+        ? tr('Send {0} file(s) for about {1}?', count(files), euros(plan.estimate.cost_cents))
+        : tr('Send {0} files?', count(files)),
       default: false,
     },
   ]);
@@ -174,8 +125,9 @@ async function makePlan(
     alreadySent.push(...(await settleUnconfirmed(prepared.files, run, ended)));
   }
   const done = new Set(alreadySent.map(({ file }) => file.key));
-  const toSend = await countPages(prepared.files.filter((file) => !done.has(file.key)));
-  return { spaceId: destination.spaceId, toSend, alreadySent, skipped };
+  const inspected = await inspectFiles(prepared.files.filter((file) => !done.has(file.key)));
+  skipped.push(...inspected.skipped);
+  return { spaceId: destination.spaceId, toSend: inspected.files, alreadySent, skipped };
 }
 
 function printOutcome(outcome: UploadOutcome, waits: boolean): void {
@@ -237,12 +189,16 @@ function toJson(
   };
 }
 
-function describeProgress(progress: UploadProgress): string {
+export function describeProgress(progress: UploadProgress, elapsedMs: number): string {
   const { sent, failed, total, costCents, waitingMs } = progress;
-  const done = tr('{0} of {1} files, {2}', count(sent + failed), count(total), euros(costCents));
-  return waitingMs === undefined
-    ? tr('Sending… {0}', done)
-    : tr('Connection lost, new attempt in {0} s. {1}', Math.round(waitingMs / 1000), done);
+  const handled = sent + failed;
+  const done = tr('{0} of {1} files, {2}', count(handled), count(total), euros(costCents));
+  if (waitingMs !== undefined)
+    return tr('Connection lost, new attempt in {0} s. {1}', Math.round(waitingMs / 1000), done);
+  const left = handled ? timeLeft(handled, total, elapsedMs) : undefined;
+  return [tr('Sending'), progressBar(handled, total), [done, left].filter(Boolean).join(', ')].join(
+    '  '
+  );
 }
 
 async function sendWithProgress(
@@ -251,6 +207,7 @@ async function sendWithProgress(
   journal: UploadJournal,
   options: UploadOptions
 ): Promise<UploadOutcome> {
+  const started = Date.now();
   const spinner = ora({ isSilent: isJson(options) }).start(tr('Sending…'));
   const interrupted = (): void => {
     spinner.stop();
@@ -266,7 +223,7 @@ async function sendWithProgress(
       folderId: options.folderId,
       maxCostCents: options.maxCost === undefined ? undefined : Math.round(options.maxCost * 100),
       onProgress: (progress) => {
-        spinner.text = describeProgress(progress);
+        spinner.text = describeProgress(progress, Date.now() - started);
       },
     });
   } finally {
@@ -287,7 +244,7 @@ async function finish(
     else console.log(chalk.yellow(tr('\nNothing sent (--dry-run).\n')));
     return;
   }
-  if (plan.toSend.length && !(await confirmLargeUpload(plan.toSend.length, options))) {
+  if (plan.toSend.length && !(await confirmUpload(plan, options))) {
     console.log(chalk.gray(tr('Cancelled.')));
     return;
   }
@@ -300,9 +257,13 @@ async function finish(
   // Those of an earlier run too: the same command again continues to wait.
   const ids = [...plan.alreadySent, ...outcome.sent].map(({ id }) => id);
   let indexing: WaitOutcome | undefined;
+  const sentAt = Date.now();
   try {
     if (options.wait && ids.length)
       indexing = await waitWithProgress(client, ids, { waitTimeout: options.waitTimeout, json });
+    // Only a run that sent them all knows when the indexing started.
+    if (indexing && allReady(indexing) && !plan.alreadySent.length)
+      learnPace(outcome.sent.length, Date.now() - sentAt);
   } finally {
     // The files are sent and paid: their IDs are given even if the wait fails.
     if (json) formatOutput(toJson(plan, outcome, indexing), 'json');
@@ -334,9 +295,17 @@ export async function uploadFiles(
     } finally {
       spinner.stop();
     }
-    if (!json) printPlan(plan, space ?? tr('your personal files'));
-    // A file over the limit was asked for and will never arrive.
-    if (plan.skipped.some(({ reason }) => reason === 'too_large')) process.exitCode = 1;
+    if (!json)
+      printReport({
+        ...plan,
+        destination: options.spaceName ?? space ?? tr('your personal files'),
+        alreadySent: plan.alreadySent.length,
+        pace: secondsPerFile(),
+      });
+    // Asked for, and will never arrive. A folder may hold anything: its other
+    // formats are not a failure.
+    if (plan.skipped.some(({ reason, named }) => EXPECTED.has(reason) || named))
+      process.exitCode = 1;
     await finish(plan, client, journal, options);
   } finally {
     unlock();

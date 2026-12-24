@@ -35,7 +35,7 @@ type JournalLine =
   | { state: 'sent'; key: string; id: string }
   | { state: 'not_sent'; key: string };
 
-function uploadsFolder(): string {
+export function uploadFolder(): string {
   const folder = path.join(path.dirname(getConfigPath()), 'uploads');
   fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
   return folder;
@@ -70,7 +70,7 @@ export class UploadJournal {
       )
       .digest('hex')
       .slice(0, 32);
-    const journal = new UploadJournal(path.join(uploadsFolder(), `${id}.jsonl`));
+    const journal = new UploadJournal(path.join(uploadFolder(), `${id}.jsonl`));
     const text = fs.existsSync(journal.file) ? fs.readFileSync(journal.file, 'utf8') : '';
     for (const line of text.split('\n').map(parseLine)) if (line) journal.apply(line);
     // Close a line cut by a crash, so that the next one is readable.
@@ -164,7 +164,7 @@ function clearLeftOver(file: string): void {
  * Returns the function that gives the place back.
  */
 export function lockUploads(): () => void {
-  const file = path.join(uploadsFolder(), 'lock');
+  const file = path.join(uploadFolder(), 'lock');
   for (let attempt = 0; ; attempt++) {
     try {
       fs.writeFileSync(file, String(process.pid), { flag: 'wx', mode: 0o600 });

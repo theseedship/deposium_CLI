@@ -5,7 +5,7 @@
  * @module utils/upload-files
  */
 import { createHash } from 'node:crypto';
-import { readFile, realpath, stat } from 'node:fs/promises';
+import { open, readFile, realpath, stat } from 'node:fs/promises';
 import * as path from 'node:path';
 import { Glob } from 'glob';
 import * as mimeTypes from 'mime-types';
@@ -14,10 +14,20 @@ import { tr } from './i18n';
 /** Largest file the upload route accepts. */
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
 
-/** Formats the Deposium app accepts. Only used to sort the content of a folder. */
-const KNOWN_FORMATS = new Set(
-  ['pdf', 'txt', 'md', 'markdown', 'docx', 'pptx', 'odp', 'xlsx', 'ods'].map((ext) => `.${ext}`)
-);
+/** Formats the Deposium app and its server accept, by kind. */
+export const ACCEPTED_FORMATS = {
+  PDF: ['.pdf'],
+  Word: ['.docx'],
+  'PowerPoint, Impress': ['.pptx', '.odp'],
+  'Excel, Calc': ['.xlsx', '.ods'],
+  Text: ['.txt', '.md', '.markdown'],
+} as const;
+const KNOWN_FORMATS = new Set<string>(Object.values(ACCEPTED_FORMATS).flat());
+/** Formats that are ZIP archives inside: another beginning means another content. */
+const ZIP_FORMATS = new Set(['.docx', '.pptx', '.odp', '.xlsx', '.ods']);
+
+export const isAcceptedFormat = (extension: string): boolean => KNOWN_FORMATS.has(extension);
+export const extensionOf = (file: string): string => path.extname(file).toLowerCase();
 
 export interface LocalFile {
   path: string;
@@ -32,11 +42,14 @@ export interface PreparedFile extends LocalFile {
   pages?: number;
 }
 
-export type SkipReason = 'format' | 'empty' | 'too_large' | 'outside_link' | 'duplicate';
+export type SkipReason =
+  'format' | 'empty' | 'too_large' | 'outside_link' | 'duplicate' | 'protected' | 'unreadable';
 
 export interface SkippedFile {
   path: string;
   reason: SkipReason;
+  /** Named itself on the command line, not found in a folder. */
+  named?: true;
 }
 
 async function isInside(file: string, bases: string[]): Promise<boolean> {
@@ -81,8 +94,8 @@ async function expand(input: string): Promise<{ files: string[]; skipped: Skippe
   const skipped: SkippedFile[] = [];
   for (const file of await globber.walk()) {
     if (!(await isInside(file, bases))) skipped.push({ path: file, reason: 'outside_link' });
-    else if (folder && !KNOWN_FORMATS.has(path.extname(file).toLowerCase()))
-      skipped.push({ path: file, reason: 'format' });
+    else if (!KNOWN_FORMATS.has(extensionOf(file)))
+      skipped.push({ path: file, reason: 'format', ...(!folder && { named: true }) });
     else files.push(file);
   }
   return { files, skipped };
@@ -161,25 +174,56 @@ export async function fingerprint(
   return { files: kept, skipped };
 }
 
-async function pdfPages(file: string): Promise<number | undefined> {
+/** Bytes that start a ZIP archive, and the older container of protected Office files. */
+const ZIP_START = '504b';
+const OLE_START = 'd0cf11e0';
+
+/** An Office file that opens only with a password, or that is not what its name says. */
+async function officeProblem(file: string): Promise<SkipReason | undefined> {
+  const handle = await open(file);
+  try {
+    const { buffer, bytesRead } = await handle.read(Buffer.alloc(4), 0, 4, 0);
+    const start = buffer.subarray(0, bytesRead).toString('hex');
+    if (start.startsWith(ZIP_START)) return undefined;
+    return start === OLE_START ? 'protected' : 'unreadable';
+  } finally {
+    await handle.close();
+  }
+}
+
+async function readPdf(file: string): Promise<{ pages: number } | { reason: SkipReason }> {
   const { getDocumentProxy } = await import('unpdf');
   try {
     // verbosity 0: PDF.js prints its warnings on stdout, where JSON goes.
     const pdf = await getDocumentProxy(new Uint8Array(await readFile(file)), { verbosity: 0 });
     const pages = pdf.numPages;
     await pdf.loadingTask.destroy();
-    return pages;
-  } catch {
-    // Protected or damaged: the server estimates from the size, as for the app.
-    return undefined;
+    return { pages };
+  } catch (error) {
+    const isProtected = error instanceof Error && error.name === 'PasswordException';
+    return { reason: isProtected ? 'protected' : 'unreadable' };
   }
 }
 
-/** Count the pages of the PDF files, as the app does before an upload. */
-export async function countPages(files: PreparedFile[]): Promise<PreparedFile[]> {
-  return mapSome(files, async (file) =>
-    path.extname(file.name).toLowerCase() === '.pdf'
-      ? { ...file, pages: await pdfPages(file.path) }
-      : file
-  );
+/**
+ * Open each file as the server will: the pages of a PDF give its price, and a
+ * file that nobody can read without its password must not be paid for.
+ */
+export async function inspectFiles(
+  files: PreparedFile[]
+): Promise<{ files: PreparedFile[]; skipped: SkippedFile[] }> {
+  const kept: PreparedFile[] = [];
+  const skipped: SkippedFile[] = [];
+  const seen = await mapSome(files, async (file): Promise<PreparedFile | SkipReason> => {
+    const extension = extensionOf(file.name);
+    if (ZIP_FORMATS.has(extension)) return (await officeProblem(file.path)) ?? file;
+    if (extension !== '.pdf') return file;
+    const pdf = await readPdf(file.path);
+    return 'pages' in pdf ? { ...file, pages: pdf.pages } : pdf.reason;
+  });
+  seen.forEach((result, index) => {
+    if (typeof result === 'string') skipped.push({ path: files[index].path, reason: result });
+    else kept.push(result);
+  });
+  return { files: kept, skipped };
 }

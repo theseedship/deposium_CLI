@@ -34,7 +34,13 @@ names and sizes of your documents, until two minutes pass without a new one.
 
 - It sends 10 files at a time, one batch after the other, up to 10 MB per file.
 - Accepted formats, the same as in the app: `.pdf`, `.txt`, `.md`, `.markdown`, `.docx`,
-  `.pptx`, `.odp`, `.xlsx` and `.ods`. The server refuses the others.
+  `.pptx`, `.odp`, `.xlsx` and `.ods`. `deposium files formats` lists them, and says what
+  to do with the others.
+- A report comes first: what is ready by format, what will not be sent and why, the price,
+  the credits left and the time to expect. `--dry-run` stops there.
+- A file that opens only with a password, a damaged PDF, or an Office file whose content
+  does not match its extension is left out: it is not charged.
+- The time is an estimate. The CLI learns it from the uploads you waited for with `--wait`.
 - A folder gives its files in these formats, subfolders included. The subfolders are not
   recreated in Deposium.
 - Your API key needs the `write` scope to send and `delete` to use `files rm`.

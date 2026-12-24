@@ -24,21 +24,23 @@ deposium api-keys [subcommand] [options]
 
 ### `list` (alias: `ls`)
 
-List all API keys on your account.
+Lists your active keys: name, rights, last use, expiry and ID. `●` marks the key used here.
 
 ```bash
 deposium api-keys list
-deposium api-keys ls --format json
+deposium api-keys list --all            # revoked and expired keys too
+deposium api-keys list --format json    # every key, with its scopes
 ```
 
-**Options:**
+| Rights shown          | Scopes of the key | What it can do                      |
+| --------------------- | ----------------- | ----------------------------------- |
+| read only             | `read`            | Search and ask questions            |
+| read and delete       | `read,delete`     | The same, and delete documents      |
+| read, send and delete | `read,write`      | Search, send and delete documents   |
+| full access           | `admin`           | All of it, and manage your API keys |
 
-- `-f, --format <type>` — `json`, `table` (default), `markdown`
-- `--silent` — Suppress progress messages
-
-The list never includes the secret value — only `id`, `name`, `prefix`
-(first chars of the key), `scopes`, `rate_limit_tier`, `created_at`,
-`last_used_at`, `expires_at`.
+The server only keeps the beginning of a key. If two of your keys start alike, the CLI says
+that yours is one of them.
 
 ### `create` (alias: `new`)
 
@@ -81,27 +83,17 @@ The CLI prints a loud warning + the full secret on success:
 After this output, the secret is unrecoverable. Save it to a vault, env
 var, or your password manager **before** the terminal scrolls.
 
-### `delete` (alias: `rm`)
+### `revoke` (aliases: `delete`, `rm`)
 
-Delete an API key. Asks for confirmation by default.
+Ends a key. Every application that uses it stops working at once.
 
 ```bash
-deposium api-keys delete <id>
-deposium api-keys delete <id> --yes
-deposium api-keys rm <id> --yes
+deposium api-keys revoke                 # choose it in a list
+deposium api-keys revoke "Old laptop"    # by name
+deposium api-keys revoke <id> --yes      # in a script
 ```
 
-**Options:**
-
-- `-y, --yes` — Skip confirmation prompt
-- `--silent` — Suppress success message
-
-**Behavior:**
-
-- Without `--yes`: prompts `Delete API key X? Any application using it
-will stop working immediately.` (default `n`).
-- Irreversible — once deleted, applications using that secret start
-  getting `401 Unauthorized` immediately.
+The CLI warns you when it is the key used here. To use another one: `deposium auth login`.
 
 ### `rotate`
 

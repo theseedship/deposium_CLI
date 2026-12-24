@@ -1,6 +1,7 @@
 import { tr } from '../utils/i18n';
 import { Command } from 'commander';
 import chalk from 'chalk';
+import inquirer from 'inquirer';
 import {
   getConfig,
   getBaseUrl,
@@ -17,6 +18,39 @@ import {
   approveStoredKeyFor,
 } from '../utils/auth';
 import { getErrorMessage } from '../utils/command-helpers';
+import { MCPClient } from '../client/mcp-client';
+import { shortDate } from '../utils/dates';
+import {
+  readConnectedKey,
+  rightsExplained,
+  rightsLabel,
+  type ConnectedKey,
+} from '../utils/key-rights';
+import { terminalText } from '../utils/terminal-text';
+
+const describeKey = (baseUrl: string, apiKey: string): Promise<ConnectedKey> =>
+  readConnectedKey(new MCPClient(baseUrl, apiKey), baseUrl, apiKey);
+
+/** What the key in use is, and what it can do. */
+export function printConnectedKey({ scopes, entry }: ConnectedKey, hints = true): void {
+  const line = (label: string, value: string): void =>
+    console.log(chalk.gray(label.padEnd(12)) + value);
+  console.log(chalk.green(tr('✅ API key is valid\n')));
+  if (entry) line(tr('Key:'), terminalText(entry.name));
+  line(tr('Rights:'), `${chalk.bold(rightsLabel(scopes))} ${chalk.gray(`(${scopes.join(', ')})`)}`);
+  if (entry) line(tr('Expires:'), entry.expires_at ? shortDate(entry.expires_at) : tr('never'));
+  console.log(chalk.gray(`\n${rightsExplained(scopes)}\n`));
+  if (!hints) return;
+  console.log(
+    chalk.gray(
+      tr(
+        'Change the key: {0}   List and revoke: {1}\n',
+        'deposium auth login',
+        'deposium api-keys list'
+      )
+    )
+  );
+}
 
 export const authCommand = new Command('auth')
   .description('Manage authentication with Deposium API')
@@ -29,14 +63,25 @@ export const authCommand = new Command('auth')
         // Check if already logged in
         if (hasApiKey()) {
           console.log(chalk.yellow(tr('\n⚠️  You are already logged in')));
-          const currentApiKey = getApiKey();
+          const currentApiKey = getApiKey() ?? '';
           console.log(
-            chalk.gray(tr('Your current API key: ')) + chalk.cyan(maskApiKey(currentApiKey ?? ''))
+            chalk.gray(tr('Your current API key: ')) + chalk.cyan(maskApiKey(currentApiKey))
           );
-          console.log(
-            chalk.gray(tr('\nTo logout first, run: ')) + chalk.cyan(tr('deposium auth logout\n'))
-          );
-          process.exit(0);
+          if (!process.stdin.isTTY || !process.stdout.isTTY) {
+            console.log(
+              chalk.gray(tr('\nTo logout first, run: ')) + chalk.cyan(tr('deposium auth logout\n'))
+            );
+            process.exit(0);
+          }
+          const { replace } = await inquirer.prompt<{ replace: boolean }>([
+            {
+              type: 'confirm',
+              name: 'replace',
+              message: tr('Use another key instead? This one is kept until the new one works.'),
+              default: false,
+            },
+          ]);
+          if (!replace) process.exit(0);
         }
 
         console.log(chalk.cyan(tr('\n🔐 Login to Deposium\n')));
@@ -147,10 +192,10 @@ export const authCommand = new Command('auth')
 
           console.log(chalk.gray(tr('\nValidating credentials...')));
           try {
-            const isValid = await validateApiKeyWithServer(baseUrl, envKey);
+            const key = await describeKey(baseUrl, envKey);
 
-            if (isValid) {
-              console.log(chalk.green(tr('✅ API key is valid\n')));
+            if (key.valid) {
+              printConnectedKey(key);
             } else {
               console.log(chalk.red(tr('❌ API key is invalid')));
               console.log(
@@ -177,10 +222,10 @@ export const authCommand = new Command('auth')
           // Try to validate the key
           console.log(chalk.gray(tr('\nValidating credentials...')));
           try {
-            const isValid = await validateApiKeyWithServer(baseUrl, apiKey);
+            const key = await describeKey(baseUrl, apiKey);
 
-            if (isValid) {
-              console.log(chalk.green(tr('✅ API key is valid\n')));
+            if (key.valid) {
+              printConnectedKey(key);
             } else {
               console.log(chalk.red(tr('❌ API key is invalid')));
               console.log(

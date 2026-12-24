@@ -1,17 +1,25 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { stripVTControlCharacters } from 'node:util';
-import { createWelcomeBanner } from '../utils/branding';
+import { canAnimate, drawHome, logoFor } from '../utils/branding';
 import { formatOutput } from '../utils/formatter';
 
 afterEach(() => vi.restoreAllMocks());
 
-test('the existing wordmark is a startup banner with a compact narrow-terminal fallback', () => {
-  const wide = stripVTControlCharacters(createWelcomeBanner(80));
-  expect(wide).toContain('██████');
-  expect(wide).toContain('Document chat');
-  const narrow = stripVTControlCharacters(createWelcomeBanner(40));
-  expect(narrow).toContain('DEPOSIUM®');
-  expect(Math.max(...narrow.split('\n').map((line) => line.length))).toBeLessThanOrEqual(40);
+test('the home shows the logo beside the panel only when the menu still fits', () => {
+  const panel = ['DEPOSIUM', 'Rights'];
+  const large = drawHome(logoFor(120, 50), panel).map(stripVTControlCharacters);
+  expect(large).toHaveLength(19);
+  expect(large.join('\n')).toMatch(/\S {4,}DEPOSIUM/);
+  expect(Math.max(...large.map((line) => line.length))).toBeLessThanOrEqual(120);
+  expect(logoFor(80, 34)).toHaveLength(14);
+  expect(drawHome(logoFor(80, 24), panel)).toEqual(panel);
+  expect(drawHome(logoFor(50, 60), panel)).toEqual(panel);
+});
+
+test('nothing moves outside a terminal, in CI, or when it was turned off', () => {
+  expect(canAnimate({}, false)).toBe(false);
+  for (const name of ['CI', 'NO_COLOR', 'DEPOSIUM_NO_ANIMATION'])
+    expect(canAnimate({ [name]: '1' }, true)).toBe(false);
 });
 
 test('Markdown uses the real terminal extension without an HTML or warning fallback', () => {

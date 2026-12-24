@@ -11,7 +11,15 @@ import {
 import { ChatHistory } from '../utils/chat-history';
 import * as helpers from '../utils/command-helpers';
 import { resolveTenantSpace, runMcpTool } from '../utils/command-helpers';
-vi.mock('inquirer', () => ({ default: { prompt: vi.fn() } }));
+vi.mock('inquirer', () => ({
+  default: {
+    prompt: vi.fn(),
+    Separator: class {
+      type = 'separator';
+    },
+  },
+}));
+vi.mock('../utils/home', () => ({ openHome: vi.fn() }));
 afterEach(() => {
   vi.restoreAllMocks();
   vi.clearAllMocks();
@@ -22,7 +30,7 @@ describe('public interactive operations', () => {
     const values = MAIN_OPERATIONS.map((choice) => choice.value);
     expect(values).not.toContain('dspy');
     expect(values).not.toContain('duckdb');
-    expect(values).toContain('corpus');
+    expect(values).toEqual(expect.arrayContaining(['import', 'files', 'keys']));
   });
   test('selects a named authorized space without prompting for tenant or UUID', async () => {
     vi.spyOn(console, 'log').mockImplementation(() => {});
@@ -34,6 +42,7 @@ describe('public interactive operations', () => {
     };
     expect(await interactiveScope(client as unknown as MCPClient, {})).toEqual({
       space_id: 'space-a',
+      label: 'Garden',
     });
     expect(inquirer.prompt).toHaveBeenCalledWith([
       expect.objectContaining({
@@ -52,7 +61,8 @@ describe('public interactive operations', () => {
     const client = { callTool, listSpaces } as unknown as MCPClient;
     vi.spyOn(helpers, 'initializeCommand').mockResolvedValue({ client, config: {} } as never);
     for (const answer of [
-      { command: 'corpus' },
+      { command: 'advanced' },
+      { action: 'corpus' },
       { space: 'space-a' },
       { command: 'search' },
       { space: 'space-a' },
@@ -166,6 +176,7 @@ describe('public interactive operations', () => {
       };
       expect(await interactiveScope(client as unknown as MCPClient, { defaultSpace })).toEqual({
         space_id: 'space-b',
+        label: expect.any(String),
       });
       expect(inquirer.prompt).toHaveBeenCalledWith([
         expect.objectContaining({

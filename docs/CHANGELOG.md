@@ -1,5 +1,29 @@
 # Changelog
 
+## 3.5.0 — A home that says who you are, and imports from the menu
+
+### Added
+
+- `deposium` opens on a new home: the logo of the app, then the server, the key in use, its rights, the default space and your credits. `DEPOSIUM_NO_ANIMATION=1` keeps the logo still.
+- The menu imports files. Walk to a folder or paste its path, read the report, confirm, then follow the progress. `My files` shows whether your last files are indexed.
+- Before an upload, a report lists what is ready by format, what will not be sent and what to do about it, the price, the credits left after it and the time to expect.
+- Two progress bars, for the upload and for the indexing, with the time left.
+- `files formats` lists the accepted formats, and what to do with the others.
+- `auth status` and the `API key` page of the menu say what your key can do.
+- `api-keys revoke` takes an ID or a name, or shows a list to choose from. It warns you when the key is the one used here. `delete` and `rm` still work.
+
+### Changed
+
+- `api-keys list` shows the rights in plain words, the last use and `●` for the key used here. Revoked and expired keys need `--all`. The JSON output is unchanged.
+- `auth login` offers to replace the saved key. The former key is kept until the new one works.
+- A file protected by a password, a damaged PDF, or an Office file whose content does not match its extension is no longer sent, so it is not charged. The exit code is then 1.
+- A file named on the command line in a format that is not accepted is refused before the upload, with an advice.
+- `--help` no longer lists the diagnostic commands (`intelligence`, `evaluate`, `query-history`, `validate`, `temporal-assertion`, `dspy`) nor `upload-batch`. They still work.
+
+### Fixed
+
+- When the server restarts, the CLI says so instead of `fetch failed`. `health` then ends with the exit code 1.
+
 ## 3.4.0 — Know when files can be searched, and never pay twice
 
 ### Added

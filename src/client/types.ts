@@ -63,6 +63,8 @@ export interface MCPHealthResponse {
   status: string;
   /** Individual service statuses */
   services?: MCPHealthService[];
+  /** `healthy`, or why the server behind the app does not answer */
+  mcp_backend?: string;
   /** API version */
   version?: string;
   /** Timestamp of the health check */

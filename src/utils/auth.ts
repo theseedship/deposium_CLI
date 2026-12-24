@@ -84,6 +84,14 @@ export async function promptApiKey(): Promise<string> {
  * and associated with a user account.
  */
 export async function validateApiKeyWithServer(baseUrl: string, apiKey: string): Promise<boolean> {
+  return (await validateKeyWithServer(baseUrl, apiKey)).valid;
+}
+
+/** The same check, with the rights of the key. */
+export async function validateKeyWithServer(
+  baseUrl: string,
+  apiKey: string
+): Promise<{ valid: boolean; scopes: string[] }> {
   try {
     const response = await fetchWithoutRedirect(`${baseUrl}/api/auth/validate-key`, {
       method: 'POST',
@@ -97,7 +105,7 @@ export async function validateApiKeyWithServer(baseUrl: string, apiKey: string):
 
     // Handle different response codes
     if (response.status === 401) {
-      return false; // Invalid key
+      return { valid: false, scopes: [] };
     }
 
     if (!response.ok) {
@@ -105,8 +113,9 @@ export async function validateApiKeyWithServer(baseUrl: string, apiKey: string):
       throw new Error(`Validation failed: ${response.statusText}`);
     }
 
-    const data = (await response.json()) as { valid?: boolean };
-    return data.valid === true;
+    const data = (await response.json()) as { valid?: boolean; scopes?: unknown };
+    const scopes = Array.isArray(data.scopes) ? data.scopes.map(String) : [];
+    return { valid: data.valid === true, scopes };
   } catch (error: unknown) {
     // Native fetch wraps the underlying socket error in `cause` (modern
     // Node). Both shapes are covered without any error-message string

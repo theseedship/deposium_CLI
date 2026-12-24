@@ -11,6 +11,7 @@ import { tr } from '../utils/i18n';
 import type { MCPDocument } from '../client/types';
 import { filesStatusCommand } from './files-status';
 import { filesUploadCommand } from './files-upload';
+import { printFormats } from '../utils/upload-report';
 
 /** The fields people read; `--format json` keeps them all. */
 function fileRow(file: MCPDocument): Record<string, unknown> {
@@ -30,6 +31,11 @@ export const filesCommand = new Command('files').description(
 
 filesCommand.addCommand(filesUploadCommand);
 filesCommand.addCommand(filesStatusCommand);
+
+filesCommand
+  .command('formats')
+  .description('Show which file formats can be sent, and what to do with the others')
+  .action(printFormats);
 
 // files.list — List documents (optionally filtered by space)
 filesCommand
