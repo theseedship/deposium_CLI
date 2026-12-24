@@ -23,7 +23,7 @@ import { createChatRenderer } from './utils/chat-renderer';
 import type { ChatTurnDetails } from './utils/chat-output';
 import { getLanguage } from './utils/i18n';
 import { approveStoredKeyFor } from './utils/auth';
-import { terminalData, terminalText } from './utils/terminal-text';
+import { jsonText, terminalData, terminalText } from './utils/terminal-text';
 
 /**
  * `--on-ambiguous` policy — what the CLI does when the server emits a
@@ -213,6 +213,7 @@ export async function runChatTurn(args: RunChatTurnArgs): Promise<string> {
   // must NOT persist the streamed draft to chat history in that case;
   // return an empty string so the outer loop drops the assistant slot.
   let suppressResponse = false;
+  const showAnswer = (): void => (suppressResponse ? screen.discard() : screen.finish());
   // Queue rather than single-slot so multiple chat_prompts in one
   // stream are drained in order instead of silently overwritten.
   const pendingPrompts: SSEChatPrompt[] = [];
@@ -256,6 +257,7 @@ export async function runChatTurn(args: RunChatTurnArgs): Promise<string> {
     },
     onAnswerBlocked: (data) => {
       activity.stop();
+      screen.discard();
       suppressResponse = true;
       console.log(chalk.red(tr('\n🚫 Answer blocked: {0}', terminalText(data.reason))));
       if (data.fallback_answer) {
@@ -297,6 +299,7 @@ export async function runChatTurn(args: RunChatTurnArgs): Promise<string> {
     while (pendingPrompts.length > 0) {
       const prompt = pendingPrompts.shift() as SSEChatPrompt;
 
+      showAnswer();
       process.stdout.write('\n');
       activity.stop();
       const decision = await handleChatPrompt(prompt, args.onAmbiguous, args.prompter);
@@ -326,6 +329,7 @@ export async function runChatTurn(args: RunChatTurnArgs): Promise<string> {
     }
 
     activity.stop();
+    showAnswer();
     process.stdout.write('\n');
 
     completed = streamDone && !hadStreamError;
@@ -338,6 +342,7 @@ export async function runChatTurn(args: RunChatTurnArgs): Promise<string> {
     return args.oneShot ? finishedAnswer(answer, completed, reasonShown) : answer;
   } finally {
     activity.stop();
+    showAnswer();
     // Verification signals must survive a stream or HITL-resume failure.
     printChatVerification(verifications, args.verbose, !args.oneShot);
     args.onDetails?.({ citations: completed && !suppressResponse ? citations : [], verifications });
@@ -401,7 +406,7 @@ export async function handleChatPrompt(
     // process.exit is synchronous and Node may terminate before the
     // kernel pipe buffer flushes — truncating the JSON for downstream
     // `| jq` consumers on slow pipes or CI runners.
-    process.stdout.write(JSON.stringify({ chat_prompt: prompt }, null, 2) + '\n', () => {
+    process.stdout.write(jsonText({ chat_prompt: prompt }) + '\n', () => {
       process.exit(0);
     });
     // Unreachable in practice, but keeps the type system happy and
@@ -457,8 +462,9 @@ function autoPickFirst(prompt: SSEChatPrompt): AgentResumePayload {
 }
 
 /** What the server wrote, made safe to print. Values sent back stay untouched. */
-function optionLabel(option: { label: string; description?: string }): string {
-  const { label, description } = terminalData(option);
+function optionLabel(option: { value: string; label?: string; description?: string }): string {
+  const { value, label: text, description } = terminalData(option);
+  const label = text || value; // The prompt library prints the raw value otherwise.
   return description ? `${label}  ${chalk.gray(`— ${description}`)}` : label;
 }
 
@@ -528,10 +534,8 @@ async function inquirerPrompt(prompt: SSEChatPrompt): Promise<AgentResumePayload
             type: 'input',
             name: 'value',
             message: label,
-            ...(field.default !== undefined ? { default: field.default } : {}),
-            ...(field.placeholder !== undefined && field.default === undefined
-              ? { default: field.placeholder }
-              : {}),
+            // Shown as is, and sent when the user presses Enter.
+            default: terminalText(field.default ?? field.placeholder) || undefined,
             validate: (input: string) => {
               if (field.required && input.trim().length === 0) {
                 return `${label} is required.`;

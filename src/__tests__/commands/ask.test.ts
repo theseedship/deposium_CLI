@@ -58,6 +58,29 @@ test('JSON output is one object with the answer, its sources and the space', asy
   expect(chatStream.mock.calls[0][2]).toMatchObject({ spaceIds: [SPACE], viaApp: true });
 });
 
+test('an answer to check is said in the JSON and on stderr, and stays an answer', async () => {
+  stream((on) => {
+    on.onToken?.('It costs 12 euros.');
+    on.onVerification?.({
+      validated: true,
+      passed: false,
+      action: 'human_review',
+      issues: [{ type: 'amount_mismatch', severity: 'high', message: 'Amount not found' }],
+      recommendation: 'Read page 2.',
+    });
+    on.onDone?.({} as never);
+  });
+  expect((await ask()).verification).toEqual({
+    needs_review: true,
+    notes: [{ type: 'amount_mismatch', severity: 'high', text: 'Amount not found' }],
+    recommendations: ['Read page 2.'],
+  });
+  vi.spyOn(console, 'log').mockImplementation(() => {});
+  await askCommand.parseAsync(['node', 'test', 'Why?', '--space', SPACE, '--format', 'json']);
+  expect(vi.mocked(console.error).mock.calls.flat().join('')).toContain('check this answer');
+  expect(process.exitCode).toBeUndefined();
+});
+
 test('a corrected answer replaces the streamed text', async () => {
   stream((on) => {
     on.onToken?.('Draft');

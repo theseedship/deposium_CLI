@@ -17,6 +17,7 @@
 import { buildAuthError } from './auth-error';
 import { connectionRefusedError, describeForbiddenResponse } from './http-errors';
 import { parseSSEEvent } from './internals';
+import { readSSEFrames } from './sse-frames';
 import { fetchWithoutRedirect } from './redirects';
 import { hasErrorCauseWithCode } from '../utils/errors';
 import type {
@@ -159,7 +160,7 @@ export async function postSSE(
 
 /**
  * Parse a chat-mode SSE stream and dispatch events. Shared between
- * `chatStream` and `resumeAgent`. Reads chunks, splits on `\n\n`,
+ * `chatStream` and `resumeAgent`. Cuts the stream into events and
  * delegates each chunk to `handleSSEChunk` / `dispatchSSEEvent`.
  *
  * Consumer callbacks (`onToken`, `onMetadata`, …) errors PROPAGATE —
@@ -174,27 +175,7 @@ export async function parseSSEStream(
   if (!responseBody) {
     throw new Error('SSE response has no body');
   }
-  const reader = responseBody.pipeThrough(new TextDecoderStream()).getReader();
-  let buffer = '';
-
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-
-    buffer += value;
-
-    const parts = buffer.split('\n\n');
-    buffer = parts.pop() ?? '';
-
-    for (const part of parts) {
-      handleSSEChunk(part, options);
-    }
-  }
-
-  // Flush any trailing chunk that didn't end with \n\n (rare at stream close)
-  if (buffer.trim()) {
-    handleSSEChunk(buffer, options);
-  }
+  for await (const frame of readSSEFrames(responseBody)) handleSSEChunk(frame, options);
 }
 
 /**

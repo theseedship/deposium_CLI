@@ -49,25 +49,19 @@ import { localizePrompts } from './utils/prompt-language';
 let isShuttingDown = false;
 
 /**
- * Handle graceful shutdown on SIGTERM/SIGINT
- * Ensures clean exit without orphaned processes or connections
+ * Stop on SIGTERM/SIGINT, with the exit code a shell expects and nothing on stdout,
+ * which may be read by a script. A dependency (`when-exit`) sends itself each signal
+ * a second time: only the first one counts.
  */
 function handleShutdown(signal: NodeJS.Signals): void {
   if (forwardStartupUpdateSignal(signal)) return;
-  if (isShuttingDown) {
-    // Force exit if already shutting down (user pressed Ctrl+C twice)
-    console.log(chalk.red(tr('\nForce exit...')));
-    process.exit(1);
-  }
-
+  if (isShuttingDown) return;
   isShuttingDown = true;
-  console.log(chalk.yellow(tr('\n\n🛑 Received {0}, shutting down gracefully...', signal)));
-
-  // Give a short time for cleanup, then exit
-  setTimeout(() => {
-    console.log(chalk.gray(tr('Cleanup complete. Goodbye!')));
-    process.exit(0);
-  }, 100);
+  // A command with something better to say (an upload) handles the signal first.
+  setImmediate(() => {
+    console.error(chalk.yellow(tr('\n🛑 Stopped ({0}).', signal)));
+    process.exit(signal === 'SIGINT' ? 130 : 143);
+  });
 }
 
 // Register signal handlers

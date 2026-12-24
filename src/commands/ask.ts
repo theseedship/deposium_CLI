@@ -1,14 +1,18 @@
 import { Command } from 'commander';
 import type { MCPClient } from '../client/mcp-client';
-import type { SSECitation } from '../client/types';
+import type { SSECitation, SSEVerification } from '../client/types';
 import { approveStoredKeyFor } from '../utils/auth';
+import { summarizeVerification, type VerificationSummary } from '../utils/chat-output';
 import { initializeCommand, resolveSpace, withErrorHandling } from '../utils/command-helpers';
 import { getChatServer, type ChatServer } from '../utils/config';
 import { getLanguage, tr } from '../utils/i18n';
+import { jsonText } from '../utils/terminal-text';
 
 export interface AskResult {
   answer: string;
   sources: SSECitation[];
+  /** Absent when the server did not check the answer. */
+  verification?: VerificationSummary;
   space_id: string;
 }
 
@@ -20,6 +24,7 @@ export async function askQuestion(
   spaceId: string
 ): Promise<AskResult> {
   const sources: SSECitation[] = [];
+  const verifications: SSEVerification[] = [];
   let answer = '';
   let done = false;
   let failure: string | undefined;
@@ -40,6 +45,7 @@ export async function askQuestion(
       if (!answer) failure ??= tr('Answer blocked: {0}', data.reason);
     },
     onVerification: (data) => {
+      verifications.push(data);
       if (data.action === 'blocked') failure ??= tr('Answer blocked by the verification step.');
     },
     onChatPrompt: () => {
@@ -56,7 +62,8 @@ export async function askQuestion(
   });
   if (failure) throw new Error(failure);
   if (!done || !answer.trim()) throw new Error(tr('The server did not finish an answer.'));
-  return { answer, sources, space_id: spaceId };
+  const verification = summarizeVerification(verifications);
+  return { answer, sources, ...(verification && { verification }), space_id: spaceId };
 }
 
 export const askCommand = new Command('ask')
@@ -74,7 +81,10 @@ export const askCommand = new Command('ask')
       // The stream may go to another server than the one initializeCommand checked.
       await approveStoredKeyFor(server.url, { machineReadable: json });
       if (json) {
-        console.log(JSON.stringify(await askQuestion(client, server, question, spaceId), null, 2));
+        const result = await askQuestion(client, server, question, spaceId);
+        console.log(jsonText(result));
+        if (result.verification?.needs_review)
+          console.error(tr('⚠️  The server advises to check this answer: see "verification".'));
         return;
       }
       const { runChatTurn } = await import('../chat.js');

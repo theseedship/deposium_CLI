@@ -1,10 +1,11 @@
+import { stripVTControlCharacters } from 'node:util';
 import { tr } from './i18n';
 import { printSearchResult } from './search-output';
 import chalk from 'chalk';
 import Table from 'cli-table3';
 import { Marked } from 'marked';
 import { markedTerminal } from 'marked-terminal';
-import { terminalData, terminalText } from './terminal-text';
+import { jsonText, terminalData, terminalText } from './terminal-text';
 import boxen from 'boxen';
 import gradient from 'gradient-string';
 import { decodeMcpContent, toolAnswer } from './mcp-content';
@@ -30,7 +31,16 @@ interface CompoundAIResult {
 
 function renderMarkdownText(input: string): string {
   const width = Math.max(20, Math.min(100, process.stdout.columns ?? 80));
-  const renderer = new Marked(markedTerminal({ width, reflowText: true }));
+  const renderer = new Marked(markedTerminal({ width, reflowText: true }), {
+    renderer: {
+      // A clickable text would hide where it leads: always write the address.
+      link({ href, tokens }) {
+        const text = this.parser.parseInline(tokens);
+        const shown = stripVTControlCharacters(text);
+        return [href, href.replace(/^mailto:/, '')].includes(shown) ? shown : `${text} (${href})`;
+      },
+    },
+  });
   return renderer.parse(terminalText(input), { async: false });
 }
 
@@ -44,7 +54,7 @@ export function formatOutput(
   options: { raw?: boolean } = {}
 ): void {
   if (format.toLowerCase() === 'json') {
-    console.log(JSON.stringify(options.raw ? data : toolAnswer(data), null, 2));
+    console.log(jsonText(options.raw ? data : toolAnswer(data)));
     return;
   }
   const decoded = terminalData(decodeMcpContent(data));
@@ -363,20 +373,22 @@ export function divider(label?: string, style: 'light' | 'heavy' | 'double' = 'l
   return chalk.cyan(char.repeat(width));
 }
 
+const BLOCK_TAGS =
+  /<\/?(?:p|br|hr|div|h[1-6]|ul|ol|li|table|thead|tbody|tr|th|td|pre|blockquote|section)(?:\s[^<>]*)?\/?>/gi;
+const INLINE_TAGS =
+  /<\/?(?:a|b|i|u|s|em|strong|code|span|small|sub|sup|mark|del|ins|img|font)(?:\s[^<>]*)?\/?>/gi;
+
+/** Remove HTML formatting only: `<name@example.com>` or `List<String>` is text to keep. */
 function stripHtmlTags(html: string): string {
-  // Remove HTML tags and decode common entities
   return html
-    .replace(
-      /<\/?(p|br|div|h[1-6]|ul|ol|li|table|thead|tbody|tr|th|td|strong|em|code|pre)[^>]*>/gi,
-      '\n'
-    )
-    .replace(/<[^>]+>/g, '') // Remove any remaining tags
+    .replace(BLOCK_TAGS, '\n')
+    .replace(INLINE_TAGS, '')
     .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
     .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, '&') // Last: `&amp;lt;` is the text `&lt;`
     .replace(/\n{3,}/g, '\n\n') // Reduce multiple newlines to double
     .trim();
 }

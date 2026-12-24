@@ -18,6 +18,7 @@ import {
   approveStoredKeyFor,
 } from '../utils/auth';
 import { getErrorMessage } from '../utils/command-helpers';
+import { isPromptExit } from '../utils/errors';
 import { MCPClient } from '../client/mcp-client';
 import { shortDate } from '../utils/dates';
 import {
@@ -75,7 +76,8 @@ export const authCommand = new Command('auth')
             console.log(
               chalk.gray(tr('\nTo logout first, run: ')) + chalk.cyan(tr('deposium auth logout\n'))
             );
-            process.exit(0);
+            // A script asked for another key and did not get it.
+            process.exit(1);
           }
           const { replace } = await inquirer.prompt<{ replace: boolean }>([
             {
@@ -141,6 +143,7 @@ export const authCommand = new Command('auth')
         );
         process.exit(1);
       } catch (error: unknown) {
+        if (isPromptExit(error)) process.exit(130);
         console.error(chalk.red(tr('\n❌ Login failed:')), getErrorMessage(error));
         process.exit(1);
       }
@@ -169,6 +172,7 @@ export const authCommand = new Command('auth')
     })
   )
   .addCommand(
+    // Exits 0 only when the server accepts the key, so that a script can rely on it.
     new Command('status').description('Show authentication status').action(async () => {
       try {
         const config = getConfig();
@@ -201,6 +205,7 @@ export const authCommand = new Command('auth')
             if (key.valid) {
               printConnectedKey(key);
             } else {
+              process.exitCode = 1;
               console.log(chalk.red(tr('❌ API key is invalid')));
               console.log(
                 chalk.gray(tr('Update or unset ')) +
@@ -209,6 +214,7 @@ export const authCommand = new Command('auth')
               );
             }
           } catch (error: unknown) {
+            process.exitCode = 1;
             console.log(chalk.yellow(tr('⚠️  Could not validate: {0}\n', getErrorMessage(error))));
           }
         } else if (hasApiKey()) {
@@ -231,6 +237,7 @@ export const authCommand = new Command('auth')
             if (key.valid) {
               printConnectedKey(key);
             } else {
+              process.exitCode = 1;
               console.log(chalk.red(tr('❌ API key is invalid')));
               console.log(
                 chalk.gray(tr('Run: ')) +
@@ -239,9 +246,11 @@ export const authCommand = new Command('auth')
               );
             }
           } catch (error: unknown) {
+            process.exitCode = 1;
             console.log(chalk.yellow(tr('⚠️  Could not validate: {0}\n', getErrorMessage(error))));
           }
         } else {
+          process.exitCode = 1;
           console.log(chalk.gray(tr('Authentication: ')) + chalk.red(tr('❌ Not logged in')));
           console.log(
             chalk.gray(tr('\nRun: ')) +

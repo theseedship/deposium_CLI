@@ -9,6 +9,7 @@
 
 import { describe, test, expect } from 'vitest';
 import { parseSSEEvent } from '../client/internals';
+import { readSSEFrames } from '../client/sse-frames';
 
 describe('parseSSEEvent', () => {
   test('single event + single data line', () => {
@@ -67,4 +68,24 @@ describe('parseSSEEvent', () => {
       dataStr: 'ok',
     });
   });
+});
+
+test.each(['\n', '\r\n'])('events are read with %j line ends, cut anywhere', async (end) => {
+  const text = ['event: a', 'data: 1', '', ': ping', '', 'event: b', 'data: é'].join(end);
+  const bytes = new TextEncoder().encode(text);
+  for (const size of [1, 7, bytes.length]) {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (let at = 0; at < bytes.length; at += size)
+          controller.enqueue(bytes.slice(at, at + size));
+        controller.close();
+      },
+    });
+    const frames = [];
+    for await (const frame of readSSEFrames(body)) frames.push(parseSSEEvent(frame));
+    expect(frames.filter(({ dataStr }) => dataStr)).toEqual([
+      { eventType: 'a', dataStr: '1' },
+      { eventType: 'b', dataStr: 'é' },
+    ]);
+  }
 });

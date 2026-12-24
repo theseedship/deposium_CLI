@@ -8,10 +8,11 @@ import {
   warnSpaceOverride,
 } from '../utils/settings';
 import { tr } from '../utils/i18n';
+import { jsonText } from '../utils/terminal-text';
 
 function showSettings(json = false): void {
   const context = cliContext();
-  if (json) console.log(JSON.stringify(context, null, 2));
+  if (json) console.log(jsonText(context));
   else printCliContext(context);
 }
 

@@ -1,5 +1,31 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- A command that creates, changes or deletes something is sent once. When its answer is lost, the CLI says that the action may be done, instead of sending it again.
+- `ask --format json` adds `verification`: whether the server advises to check the answer, and why.
+- `ask` and `chat` write the final answer only when their output goes to a file or a pipe.
+- `auth status` exits with code 1 when the key is missing, refused, or could not be checked. `auth login` exits with code 1 when a key is already saved and there is no terminal to replace it.
+- `http://` addresses in `*.local` need `--insecure`. `http://[::1]` no longer does.
+
+### Fixed
+
+- Ctrl+C and `SIGTERM` stop a command once, with the exit codes 130 and 143, and write nothing on stdout. One Ctrl+C is enough at the question that asks for the key.
+- Text from the server is cleaned everywhere before it reaches the terminal: severity of the notes, choices without a label, proposed values, and marks that reorder the text. A link always shows its address.
+- `health` and the lists fail with a clear message when the address is not a Deposium server. `health` said that everything was fine.
+- `config delete` refuses a key that does not exist.
+- `compound` keeps text between angle brackets, such as an e-mail address.
+- `validate --json` no longer cuts a long report when the validation fails, and `--on-ambiguous dump` writes only JSON on stdout.
+- `benchmark compare` reads the scores again, and exits with code 1 when no model gave one.
+- `mcp` turns an HTTP error into a message that the assistant understands.
+- Streams whose lines end with CRLF are read.
+
+### Security
+
+- `axios` 1.23.0. The actions of the build and release workflows are pinned to a commit.
+
 ## 3.5.1 — French everywhere you look
 
 ### Fixed

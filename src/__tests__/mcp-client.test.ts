@@ -249,7 +249,7 @@ describe('MCPClient', () => {
         retryBaseDelay: 10, // Speed up test
       });
 
-      const result = await client.callTool('test', {}, { spinner: false });
+      const result = await client.callTool('deposium_search', {}, { spinner: false });
 
       expect(callCount).toBe(3);
       expect(result.isError).toBe(false);
@@ -345,7 +345,7 @@ describe('MCPClient', () => {
         retryBaseDelay: 10,
       });
 
-      const result = await client.callTool('test', {}, { spinner: false });
+      const result = await client.callTool('deposium_search', {}, { spinner: false });
 
       // 1 initial + 2 retries = 3 total
       expect(callCount).toBe(3);

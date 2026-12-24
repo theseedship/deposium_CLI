@@ -20,13 +20,23 @@ deposium ask "What is the termination notice?" --space Contracts --format json
 {
   "answer": "The notice is three months. [📄 CITATION 1]",
   "sources": [{ "citation_id": 1, "document_name": "lease.pdf", "page": 4, "snippet": "…" }],
+  "verification": {
+    "needs_review": true,
+    "notes": [{ "severity": "high", "type": "amount_mismatch", "text": "Amount not found" }],
+    "recommendations": []
+  },
   "space_id": "7a6af433-ac1d-4c76-ac99-ebc8c26d1fc6"
 }
 ```
+
+`verification` is what the server's own check says of the answer. When `needs_review` is
+true, read the sources before you use the answer; a warning also goes to stderr, and the
+exit code stays 0. The field is absent when the server did not check the answer.
 
 The command exits with code 1, and prints nothing on stdout, when the answer is
 blocked, incomplete, or needs a choice from you. It never prints half an answer as
 if it were complete.
 
-The text output appears as it is written, so a part of the answer can already be on
+In a terminal, the text output appears as it is written. In a file or a pipe, it is
+written once, in its final version. In both cases, a part of the answer can be on
 stdout when the server fails. The command then says so on stderr and exits with code 1.

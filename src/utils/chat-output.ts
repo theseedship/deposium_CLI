@@ -157,7 +157,7 @@ type VerificationNote = { severity: string; text: string; type?: string };
 function verificationNote(issue: NonNullable<SSEVerification['issues']>[number]): VerificationNote {
   return {
     type: nonEmpty(issue.type),
-    severity: nonEmpty(issue.severity) ?? 'warning',
+    severity: safeText(nonEmpty(issue.severity)).replace(/\s+/g, ' ') || 'warning',
     text:
       nonEmpty(issue.message) ??
       nonEmpty(issue.description) ??
@@ -178,6 +178,27 @@ function collectVerification(events: SSEVerification[]) {
     }
   }
   return { notes, recommendations };
+}
+
+const needsReviewing = (event: SSEVerification): boolean =>
+  event.action === 'human_review' || !event.passed;
+
+export interface VerificationSummary {
+  /** The server advises to check this answer before using it. */
+  needs_review: boolean;
+  notes: Array<{ severity: string; type?: string; text: string }>;
+  recommendations: string[];
+}
+
+/** What the server's own check says of an answer, for a script. */
+export function summarizeVerification(events: SSEVerification[]): VerificationSummary | undefined {
+  if (!events.length) return undefined;
+  const { notes, recommendations } = collectVerification(events);
+  return {
+    needs_review: events.some(needsReviewing),
+    notes: [...notes.values()],
+    recommendations: [...recommendations],
+  };
 }
 
 function verificationStatus(blocked: boolean, needsReview: boolean, hasImportant: boolean) {
@@ -241,7 +262,7 @@ export function printChatVerification(
 ): void {
   const { notes, recommendations } = collectVerification(events);
   const blocked = events.some((event) => event.action === 'blocked');
-  const needsReview = events.some((event) => event.action === 'human_review' || !event.passed);
+  const needsReview = events.some(needsReviewing);
   if (!notes.size && !needsReview && !blocked) return;
   const advisory = (severity: string) => severity === 'info' || severity === 'low';
   const details = [...notes.values()].sort(

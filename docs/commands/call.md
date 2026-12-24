@@ -22,3 +22,6 @@ jq -n --arg q "l'eau" '{query: $q, limit: 5}' | deposium call deposium_search --
 
 A tool that fails exits with code 1. A partial result prints a warning on stderr. The
 server checks your rights on each call, and a tool that writes really writes.
+
+When the answer is lost (HTTP 502, 503 or 504), only the usual reading tools, such as
+`deposium_search`, are called again. Any other tool may have run: check before you repeat it.

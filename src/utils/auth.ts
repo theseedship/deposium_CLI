@@ -9,7 +9,7 @@ import {
   setApiKey,
   trustApiKeyOrigin,
 } from './config';
-import { getErrorMessage, hasErrorCauseWithCode, isErrorWithCode } from './errors';
+import { getErrorMessage, hasErrorCauseWithCode, isErrorWithCode, isPromptExit } from './errors';
 import { connectionRefusedError } from '../client/http-errors';
 import { fetchWithoutRedirect } from '../client/redirects';
 import { terminalText } from './terminal-text';
@@ -50,7 +50,7 @@ export function assertNotServiceKey(key: string, source: 'env' | 'stored' | 'pro
  * Prompt user for API key
  */
 export async function promptApiKey(): Promise<string> {
-  const { apiKey } = await inquirer.prompt([
+  const question = inquirer.prompt([
     {
       type: 'password',
       name: 'apiKey',
@@ -73,6 +73,11 @@ export async function promptApiKey(): Promise<string> {
       },
     },
   ]);
+  const { apiKey } = await question.catch((error: unknown) => {
+    // The callers ask three times: Ctrl+C must not count as a wrong key.
+    if (isPromptExit(error)) process.exit(130);
+    throw error;
+  });
 
   return apiKey.trim();
 }
