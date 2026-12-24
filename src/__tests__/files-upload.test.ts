@@ -524,7 +524,7 @@ describe('waiting for the end of the indexing', () => {
     await send();
     server.states.set('2', 'indexing');
     server.statusRequests = 0;
-    const seen = await cli('files', 'status', '1', '2');
+    const seen = await cli('files', 'status', '1', '002', '2');
     expect(seen.code).toBe(0);
     expect(seen.stdout).toContain('being indexed');
     expect(server.statusRequests).toBe(1);

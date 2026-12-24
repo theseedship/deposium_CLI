@@ -125,7 +125,8 @@ async function showStatus(ids: string[], options: StatusOptions): Promise<void> 
   if (invalid !== undefined) throw new Error(tr('Not a document ID: {0}', invalid));
   const json = isJson(options);
   const { client } = await initializeCommand({ machineReadable: json });
-  const asked = [...new Set(ids)];
+  // As the server writes them: "007" is the document 7.
+  const asked = [...new Set(ids.map((id) => BigInt(id).toString()))];
   const state: WaitOutcome = options.wait
     ? await waitWithProgress(client, asked, { waitTimeout: options.waitTimeout, json })
     : await readFilesState(client, asked);
