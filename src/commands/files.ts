@@ -53,8 +53,10 @@ filesCommand
       const { client } = await initializeCommand({ machineReadable: format === 'json' });
 
       if (!options.silent && format !== 'json') {
-        const filter = options.space ? ` for space ${chalk.cyan(options.space)}` : '';
-        console.log(chalk.bold(`\n📄 Listing documents${filter}...\n`));
+        const heading = options.space
+          ? tr('\n📄 Listing the documents of {0}...\n', chalk.cyan(options.space))
+          : tr('\n📄 Listing documents...\n');
+        console.log(chalk.bold(heading));
       }
 
       const result = await client.listDocuments({
@@ -64,13 +66,13 @@ filesCommand
       });
 
       if (result.items.length === 0 && format !== 'json') {
-        console.log(chalk.yellow('No documents found.'));
+        console.log(chalk.yellow(tr('No documents found.')));
         return;
       }
 
       if (!options.silent && format !== 'json') {
         const total = result.pagination?.total ?? result.items.length;
-        console.log(chalk.gray(`Showing ${result.items.length} of ${total} document(s)\n`));
+        console.log(chalk.gray(tr('Showing {0} of {1} document(s)\n', result.items.length, total)));
       }
 
       formatOutput(format === 'json' ? result.items : result.items.map(fileRow), format);
@@ -91,7 +93,7 @@ filesCommand
       const { client } = await initializeCommand({ machineReadable: format === 'json' });
 
       if (!options.silent && format !== 'json') {
-        console.log(chalk.bold(`\n📄 Fetching document ${chalk.cyan(id)}...\n`));
+        console.log(chalk.bold(tr('\n📄 Fetching document {0}...\n', chalk.cyan(id))));
       }
 
       const doc = await client.getDocument(id);
@@ -119,7 +121,7 @@ filesCommand
       const { client } = await initializeCommand({ machineReadable: format === 'json' });
 
       if (!options.silent && format !== 'json') {
-        console.log(chalk.bold(`\n🔍 Checking document ${chalk.cyan(id)}...\n`));
+        console.log(chalk.bold(tr('\n🔍 Checking document {0}...\n', chalk.cyan(id))));
       }
 
       const doc = await client.getDocument(id);

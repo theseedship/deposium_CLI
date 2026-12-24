@@ -231,7 +231,7 @@ export async function runMcpTool<T = unknown>(
   }
   const result = await client.callTool(toolName, args, { spinner: opts.spinner ?? true });
   if (result.isError) {
-    console.error(chalk.red(tr('\n❌ {0} failed:', opts.label)), terminalData(result.content));
+    console.error(chalk.red(tr('\n❌ {0} failed:', tr(opts.label))), terminalData(result.content));
     process.exit(1);
   }
   warnIfPartial(result.content);

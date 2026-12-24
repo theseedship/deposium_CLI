@@ -209,7 +209,7 @@ export const authCommand = new Command('auth')
               );
             }
           } catch (error: unknown) {
-            console.log(chalk.yellow('⚠️  Could not validate: ' + getErrorMessage(error) + '\n'));
+            console.log(chalk.yellow(tr('⚠️  Could not validate: {0}\n', getErrorMessage(error))));
           }
         } else if (hasApiKey()) {
           const apiKey = getApiKey() ?? '';
@@ -239,7 +239,7 @@ export const authCommand = new Command('auth')
               );
             }
           } catch (error: unknown) {
-            console.log(chalk.yellow('⚠️  Could not validate: ' + getErrorMessage(error) + '\n'));
+            console.log(chalk.yellow(tr('⚠️  Could not validate: {0}\n', getErrorMessage(error))));
           }
         } else {
           console.log(chalk.gray(tr('Authentication: ')) + chalk.red(tr('❌ Not logged in')));

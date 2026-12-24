@@ -8,6 +8,7 @@ import {
   withErrorHandling,
 } from '../utils/command-helpers';
 import { searchRequest } from '../utils/document-tools';
+import { tr } from '../utils/i18n';
 import { parseIntOrThrow } from '../utils/parsers';
 
 export const searchCommand = new Command('search')
@@ -21,13 +22,13 @@ export const searchCommand = new Command('search')
   .option('--silent', 'Suppress progress messages')
   .action(
     withErrorHandling(async (query: string, options) => {
-      if (options.vector && options.fts) throw new Error('Choose either --vector or --fts.');
+      if (options.vector && options.fts) throw new Error(tr('Choose either --vector or --fts.'));
       const format = options.format.toLowerCase();
       const limit = parseIntOrThrow(options.topK, '--top-k');
       const { config, client } = await initializeCommand({ machineReadable: format === 'json' });
       const { spaceId } = await resolveSpace(client, options, config);
       const progress = !options.silent && format !== 'json';
-      if (progress) console.log(chalk.bold('\n🔍 Searching Deposium...\n'));
+      if (progress) console.log(chalk.bold(tr('\n🔍 Searching Deposium...\n')));
 
       const mode = options.fts ? 'keyword' : options.vector ? 'semantic' : 'hybrid';
       const content = await runMcpTool(client, ...searchRequest(query, spaceId, { limit, mode }), {
