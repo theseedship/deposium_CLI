@@ -1,7 +1,13 @@
 import { readFile } from 'node:fs/promises';
 import { encodeBatchUploadFile } from './batch-upload-request';
 
-type BatchFile = { path: string; name: string; mimeType: string; pages?: number };
+type BatchFile = {
+  path: string;
+  name: string;
+  mimeType: string;
+  pages?: number;
+  uploadKey?: string;
+};
 
 /** Encode one file at a time, allowing fetch backpressure to bound request memory. */
 export function createBatchUploadStream(
@@ -16,6 +22,7 @@ export function createBatchUploadStream(
       yield `${index ? ',' : ''}${JSON.stringify({
         ...encodeBatchUploadFile(content, file.name, file.mimeType),
         page_count: file.pages,
+        upload_key: file.uploadKey,
       })}`;
     }
     yield `],"options":${JSON.stringify({

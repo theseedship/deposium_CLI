@@ -2,8 +2,9 @@
  * Send any number of files, batch after batch, and get through cuts.
  *
  * A batch without an answer is never sent again blindly: the server may have
- * stored some of its files. The documents of the account say which ones, and
- * only the others leave again.
+ * stored some of its files. Each file leaves with a key: the server says which
+ * keys it has, and never stores the same key twice. With an older server, the
+ * documents of the account say which files it kept.
  *
  * Batches go one after the other on purpose: the server numbers the storage
  * folders of an account in order, and two requests at once can collide.
@@ -35,7 +36,15 @@ const QUIET_CHECKS = 8;
 /** Files refused in a row before giving up: the problem is not the files. */
 const MAX_REFUSED_IN_A_ROW = 20;
 
-type UploadClient = Pick<MCPClient, 'uploadBatch' | 'listDocuments' | 'estimateUpload'>;
+/** Keys asked in one request. */
+const KEYS_PER_REQUEST = 100;
+/** Time between two questions about a file the server is still storing. */
+const IN_PROGRESS_DELAY = 5_000;
+
+type UploadClient = Pick<
+  MCPClient,
+  'uploadBatch' | 'listDocuments' | 'estimateUpload' | 'filesStatus'
+>;
 
 export interface SentFile {
   file: PreparedFile;
@@ -135,6 +144,42 @@ async function findStored(
 }
 
 /**
+ * Ask the server about the keys of these files, and wait for those it is still
+ * storing. `undefined` when it cannot say: an older server, or files that left
+ * without a key.
+ */
+async function askByKey(
+  files: PreparedFile[],
+  { client, journal, sleep = pause }: UploadRunOptions
+): Promise<SentFile[] | undefined> {
+  const waiting = new Map<string, PreparedFile>();
+  for (const file of files) {
+    const key = journal.unconfirmed.get(file.key)?.uploadKey;
+    if (!key) return undefined;
+    waiting.set(key, file);
+  }
+  const stored: SentFile[] = [];
+  for (;;) {
+    let inProgress = false;
+    const keys = [...waiting.keys()];
+    for (let start = 0; start < keys.length; start += KEYS_PER_REQUEST) {
+      const answer = await client.filesStatus({
+        uploadKeys: keys.slice(start, start + KEYS_PER_REQUEST),
+      });
+      if (!answer) return undefined;
+      for (const { upload_key: key, state, file_id: id } of answer.uploads) {
+        const file = waiting.get(key);
+        if (state === 'in_progress') inProgress = true;
+        else if (waiting.delete(key) && file && state === 'stored' && id !== undefined)
+          stored.push({ file, id: String(id) });
+      }
+    }
+    if (!inProgress) return stored;
+    await sleep(IN_PROGRESS_DELAY);
+  }
+}
+
+/**
  * Settle the files that left without an answer: confirm those the server has,
  * and return them. The others can leave again. `ended` says that the request
  * is too old to be still running on the server.
@@ -147,6 +192,14 @@ export async function settleUnconfirmed(
   const { journal, sleep = pause } = options;
   const left = files.filter((file) => journal.unconfirmed.has(file.key));
   if (!left.length) return [];
+
+  const known = await askByKey(left, options);
+  if (known) {
+    // The others keep their key: should the lost request still arrive, the
+    // server would store only one of the two.
+    journal.confirm(known.map(({ file, id }) => ({ key: file.key, id })));
+    return known;
+  }
 
   let stored = await findStored(left, options);
   let quiet = ended ? QUIET_CHECKS : 0;
@@ -189,7 +242,8 @@ function verdictOf(error: unknown): Verdict {
     // 400 and 413 can come from one file: send them one by one to find it.
     if (error.status === 400 || error.status === 413) return 'split';
     // Neither of them stored anything.
-    if (error.status === 429 || error.code === 'BALANCE_UNAVAILABLE') return 'wait';
+    const nothingStored = ['BALANCE_UNAVAILABLE', 'UPLOAD_CHECK_UNAVAILABLE'];
+    if (error.status === 429 || nothingStored.includes(error.code ?? '')) return 'wait';
     return error.status >= 500 ? 'check' : 'stop';
   }
   // Never reached the server.
@@ -296,7 +350,14 @@ class UploadRun {
 
         journal.sending(left, this.since);
         sending = true;
-        return this.accept(left, await this.post(left));
+        const answer = await this.post(left);
+        sending = false;
+        left = await this.accept(left, answer);
+        if (!left.length || this.outcome.stopped) return;
+        // An earlier request is still storing them: ask again a little later.
+        if (attempt === RETRY_DELAYS.length)
+          return this.stop(left, 'connection', tr('The server is still storing these files.'));
+        await this.waitBefore(attempt, undefined);
       } catch (error) {
         const verdict = sending || error instanceof MCPAuthError ? verdictOf(error) : 'check';
         // Only a request that left can tell that the server has none of its files.
@@ -327,7 +388,11 @@ class UploadRun {
 
   private post(files: PreparedFile[]): Promise<BatchUploadResponse> {
     const { client, spaceId, folderId, maxCostCents } = this.options;
-    return client.uploadBatch(files, {
+    const named = files.map((file) => ({
+      ...file,
+      uploadKey: this.options.journal.unconfirmed.get(file.key)?.uploadKey,
+    }));
+    return client.uploadBatch(named, {
       spaceId,
       folderId,
       maxCostCents: maxCostCents === undefined ? undefined : maxCostCents - this.outcome.costCents,
@@ -359,28 +424,39 @@ class UploadRun {
       this.stop([], 'errors', this.outcome.failed[this.outcome.failed.length - 1].error);
   }
 
-  private accept(files: PreparedFile[], answer: BatchUploadResponse): void {
+  /** Record the answer. Returns the files an earlier request is still storing. */
+  private async accept(
+    files: PreparedFile[],
+    answer: BatchUploadResponse
+  ): Promise<PreparedFile[]> {
     if (answer.files?.length !== files.length) {
-      return this.stop(files, 'errors', tr('The server did not answer for each file.'));
+      this.stop(files, 'errors', tr('The server did not answer for each file.'));
+      return [];
     }
     const { journal } = this.options;
     const sent: SentFile[] = [];
+    const recovered: SentFile[] = [];
+    const busy: PreparedFile[] = [];
     answer.files.forEach((result, index) => {
       const file = files[index];
       if (['uploaded', 'completed'].includes(result.status) && result.file_id !== undefined)
-        sent.push({ file, id: String(result.file_id) });
+        (result.already_uploaded ? recovered : sent).push({ file, id: String(result.file_id) });
+      else if (result.code === 'UPLOAD_IN_PROGRESS') busy.push(file);
       else {
         journal.release([file]);
         const error = result.error ?? result.status;
         this.outcome.failed.push({ file, error, code: result.code });
       }
     });
-    journal.confirm(sent.map(({ file, id }) => ({ key: file.key, id })));
-    this.outcome.sent.push(...sent);
+    const stored = [...sent, ...recovered];
+    journal.confirm(stored.map(({ file, id }) => ({ key: file.key, id })));
+    this.outcome.sent.push(...stored);
     this.outcome.costCents += answer.total_cost_cents ?? 0;
     this.outcome.pages += answer.total_pages ?? 0;
-    if (sent.length) this.refusedInARow = 0;
+    if (stored.length || busy.length) this.refusedInARow = 0;
     else this.countRefused(files.length);
+    await this.countRecovered(recovered);
+    return busy;
   }
 }
 

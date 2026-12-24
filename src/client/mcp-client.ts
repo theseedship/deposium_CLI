@@ -89,6 +89,7 @@ export type {
   MCPApiKeyUsage,
   MCPClientOptions,
   BatchUploadResponse,
+  FilesStatus,
   UploadEstimate,
 } from './types';
 
@@ -107,6 +108,7 @@ import type {
   MCPApiKeyUsage,
   MCPClientOptions,
   BatchUploadResponse,
+  FilesStatus,
   UploadEstimate,
 } from './types';
 
@@ -466,7 +468,13 @@ export class MCPClient {
    * @throws BatchUploadError when the server refuses the request.
    */
   async uploadBatch(
-    files: Array<{ path: string; name: string; mimeType: string; pages?: number }>,
+    files: Array<{
+      path: string;
+      name: string;
+      mimeType: string;
+      pages?: number;
+      uploadKey?: string;
+    }>,
     options: { spaceId?: string; folderId?: string; maxCostCents?: number } = {}
   ): Promise<BatchUploadResponse> {
     const response = await this.postUpload(createBatchUploadStream(files, options));
@@ -497,6 +505,30 @@ export class MCPClient {
       // An older server reads it as an upload: too many files, or no content.
       if (error instanceof BatchUploadError && [400, 402].includes(error.status)) return undefined;
       throw error;
+    }
+  }
+
+  /**
+   * The state of several files, and what became of uploads whose answer was
+   * lost, in one request. `undefined` when the server does not know it.
+   */
+  async filesStatus(query: {
+    ids?: string[];
+    uploadKeys?: string[];
+  }): Promise<FilesStatus | undefined> {
+    const path = '/api/v2/files/status';
+    const body = { ids: query.ids, upload_keys: query.uploadKeys };
+    try {
+      const answer = await withRetry<FilesStatus>(
+        (requestId) => this.dispatchHttp<FilesStatus>('POST', path, body, requestId),
+        { maxRetries: this.maxRetries, retryBaseDelay: this.retryBaseDelay }
+      );
+      return Array.isArray(answer?.uploads) ? answer : undefined;
+    } catch (error) {
+      if (!axios.isAxiosError(error)) throw error;
+      // An older server: no such request, or not open to the plan of the key.
+      if ([403, 404, 405].includes(error.response?.status ?? 0)) return undefined;
+      return throwForKnownAxiosError(error, this.baseUrl, path);
     }
   }
 

@@ -7,7 +7,7 @@
  *
  * @module utils/upload-journal
  */
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { getConfigPath } from './config';
@@ -26,10 +26,12 @@ export interface UnconfirmedFile {
   since?: string;
   /** Local time the batch left. */
   at: number;
+  /** Name given to this upload: sent again with it, the file is not stored twice. */
+  uploadKey?: string;
 }
 
 type JournalLine =
-  | { state: 'sending'; key: string; since?: string; at: number }
+  | { state: 'sending'; key: string; since?: string; at: number; uploadKey?: string }
   | { state: 'sent'; key: string; id: string }
   | { state: 'not_sent'; key: string };
 
@@ -72,7 +74,13 @@ export class UploadJournal {
 
   sending(files: PreparedFile[], since: string | undefined): void {
     const at = Date.now();
-    this.write(files.map(({ key }) => ({ state: 'sending', key, since, at })));
+    this.write(
+      files.map(({ key }) => {
+        // The same name as long as nobody knows whether the server has the file.
+        const uploadKey = this.unconfirmed.get(key)?.uploadKey ?? randomUUID();
+        return { state: 'sending', key, since, at, uploadKey };
+      })
+    );
   }
 
   confirm(entries: Array<{ key: string; id: string }>): void {
@@ -87,7 +95,7 @@ export class UploadJournal {
   private apply(line: JournalLine): void {
     this.unconfirmed.delete(line.key);
     if (line.state === 'sending')
-      this.unconfirmed.set(line.key, { since: line.since, at: line.at });
+      this.unconfirmed.set(line.key, { since: line.since, at: line.at, uploadKey: line.uploadKey });
     else if (line.state === 'sent') this.sent.set(line.key, line.id);
   }
 

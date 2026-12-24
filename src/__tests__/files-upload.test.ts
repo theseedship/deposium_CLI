@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { UploadServer } from './helpers/upload-server';
 
 const home = vi.hoisted(() => ({ folder: '' }));
@@ -302,6 +302,66 @@ test.skipIf(process.platform === 'win32')(
 );
 
 /** Three blank pages, without a cross-reference table: PDF.js rebuilds it. */
+describe('with a server that knows upload keys', () => {
+  beforeEach(() => {
+    server.knowsKeys = true;
+  });
+
+  test('a cut costs no waiting, no missing file and no double', async () => {
+    await writeNotes(25);
+    server.cutAfter = 4;
+    const outcome = await send();
+
+    expect(outcome.sent).toHaveLength(25);
+    expect(new Set(server.names()).size).toBe(25);
+    expect(server.documents).toHaveLength(25);
+    // Only the pause before a new attempt: no two minutes of silence to wait for.
+    expect(waits).toEqual([2_000]);
+    expect(outcome.costCents).toBe(25 * 12);
+  });
+
+  test('waits for the files a slow server is still storing, however long', async () => {
+    await writeNotes(10);
+    server.cutAfter = 3;
+    server.storesLater = 40;
+    const outcome = await send();
+
+    expect(outcome.sent).toHaveLength(10);
+    expect(server.documents).toHaveLength(10);
+    expect(server.uploads).toHaveLength(1);
+    expect(server.balance).toBe(100_000 - 10 * 12);
+  });
+
+  test('sends a lost file again under the same key, and a refused one under a new key', async () => {
+    await writeNotes(1);
+    server.replies.push({ status: 502, body: '' }, { status: 429, body: { error: 'slow down' } });
+    await send();
+
+    const keys = server.uploads.map(({ files }) => files[0].upload_key);
+    expect(keys).toHaveLength(3);
+    expect(keys[1]).toBe(keys[0]);
+    expect(keys[2]).not.toBe(keys[1]);
+    expect(server.documents).toHaveLength(1);
+  });
+
+  test('comes back to a file the server says it is still storing', async () => {
+    await writeNotes(2);
+    server.replies.push({
+      status: 207,
+      body: {
+        batch_id: 'b',
+        status: 'failed',
+        total_cost_cents: 0,
+        files: [0, 1].map((n) => ({ name: `${n}`, status: 'pending', code: 'UPLOAD_IN_PROGRESS' })),
+      },
+    });
+    const outcome = await send();
+    expect(outcome.failed).toEqual([]);
+    expect(outcome.sent).toHaveLength(2);
+    expect(server.documents).toHaveLength(2);
+  });
+});
+
 const PDF = `%PDF-1.4
 1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
 2 0 obj<</Type/Pages/Count 3/Kids[3 0 R 4 0 R 5 0 R]>>endobj
