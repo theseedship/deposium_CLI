@@ -926,5 +926,9 @@
   "Research": "la recherche",
   "Create": "la création",
   "this secret": "ce secret",
-  "this NEW secret": "ce NOUVEAU secret"
+  "this NEW secret": "ce NOUVEAU secret",
+  "The list of sent files cannot be written ({0}). Free some space or check the permissions of {1}.": "La liste des fichiers envoyés ne peut pas être écrite ({0}). Libérez de la place ou vérifiez les droits de {1}.",
+  "cannot be opened: broken link, or no permission to read it": "impossible à ouvrir : lien cassé, ou lecture non autorisée",
+  "folder of code libraries, left out whole": "dossier de bibliothèques de code, laissé de côté en entier",
+  "Not a document ID: \"{0}\"": "Ce n'est pas un identifiant de document : « {0} »"
 }

@@ -5,7 +5,8 @@
  * @module utils/upload-files
  */
 import { createHash } from 'node:crypto';
-import { open, readFile, realpath, stat } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { access, open, readFile, realpath, stat } from 'node:fs/promises';
 import * as path from 'node:path';
 import { Glob } from 'glob';
 import * as mimeTypes from 'mime-types';
@@ -43,7 +44,15 @@ export interface PreparedFile extends LocalFile {
 }
 
 export type SkipReason =
-  'format' | 'empty' | 'too_large' | 'outside_link' | 'duplicate' | 'protected' | 'unreadable';
+  | 'format'
+  | 'empty'
+  | 'too_large'
+  | 'outside_link'
+  | 'duplicate'
+  | 'protected'
+  | 'unreadable'
+  | 'no_access'
+  | 'dependencies';
 
 export interface SkippedFile {
   path: string;
@@ -51,6 +60,9 @@ export interface SkippedFile {
   /** Named itself on the command line, not found in a folder. */
   named?: true;
 }
+
+/** Where npm puts the code of others. */
+const LIBRARIES = 'node_modules';
 
 async function isInside(file: string, bases: string[]): Promise<boolean> {
   const target = await realpath(file).catch(() => file);
@@ -85,9 +97,19 @@ async function expand(input: string): Promise<{ files: string[]; skipped: Skippe
   if (found?.isFile()) return { files: [path.resolve(input)], skipped: [] };
 
   const folder = found?.isDirectory();
+  const libraries = new Set<string>();
+  // Thousands of readme files that nobody wants to pay for. Named, they are sent.
+  const ignore = {
+    childrenIgnored: (entry: { name: string; fullpath(): string }): boolean => {
+      if (entry.name !== LIBRARIES || (!folder && input.includes(LIBRARIES))) return false;
+      if (folder && entry.fullpath() === path.resolve(input)) return false;
+      libraries.add(entry.fullpath());
+      return true;
+    },
+  };
   const globber = folder
-    ? new Glob('**/*', { cwd: input, absolute: true, nodir: true })
-    : new Glob(input, { absolute: true, nodir: true });
+    ? new Glob('**/*', { cwd: input, absolute: true, nodir: true, ignore })
+    : new Glob(input, { absolute: true, nodir: true, ignore });
   const bases = folder ? [await realpath(input)] : await namedFolders(globber);
 
   const files: string[] = [];
@@ -98,7 +120,18 @@ async function expand(input: string): Promise<{ files: string[]; skipped: Skippe
       skipped.push({ path: file, reason: 'format', ...(!folder && { named: true }) });
     else files.push(file);
   }
+  for (const library of libraries) skipped.push({ path: library, reason: 'dependencies' });
   return { files, skipped };
+}
+
+/** `undefined` for a link that leads nowhere, or a file this user may not read. */
+async function readableSize(file: string): Promise<number | undefined> {
+  try {
+    await access(file, constants.R_OK);
+    return (await stat(file)).size;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Every file the arguments cover, once each, in a stable order. */
@@ -119,8 +152,9 @@ export async function collectFiles(
 
   const files: LocalFile[] = [];
   for (const file of [...paths].sort()) {
-    const { size } = await stat(file);
-    if (size === 0) skipped.push({ path: file, reason: 'empty' });
+    const size = await readableSize(file);
+    if (size === undefined) skipped.push({ path: file, reason: 'no_access' });
+    else if (size === 0) skipped.push({ path: file, reason: 'empty' });
     else if (size > MAX_FILE_BYTES) skipped.push({ path: file, reason: 'too_large' });
     else
       files.push({
@@ -161,12 +195,17 @@ export async function fingerprint(
 ): Promise<{ files: PreparedFile[]; skipped: SkippedFile[] }> {
   const prepared = await mapSome(files, async (file) => ({
     ...file,
-    key: await fileKey(file),
+    key: await fileKey(file).catch(() => undefined),
   }));
   const seen = new Set<string>();
   const kept: PreparedFile[] = [];
   const skipped: SkippedFile[] = [];
-  for (const file of prepared) {
+  for (const { key, ...rest } of prepared) {
+    if (!key) {
+      skipped.push({ path: rest.path, reason: 'no_access' });
+      continue;
+    }
+    const file = { ...rest, key };
     if (seen.has(file.key)) skipped.push({ path: file.path, reason: 'duplicate' });
     else kept.push(file);
     seen.add(file.key);
@@ -216,7 +255,8 @@ export async function inspectFiles(
   const skipped: SkippedFile[] = [];
   const seen = await mapSome(files, async (file): Promise<PreparedFile | SkipReason> => {
     const extension = extensionOf(file.name);
-    if (ZIP_FORMATS.has(extension)) return (await officeProblem(file.path)) ?? file;
+    if (ZIP_FORMATS.has(extension))
+      return (await officeProblem(file.path).catch(() => 'no_access' as const)) ?? file;
     if (extension !== '.pdf') return file;
     const pdf = await readPdf(file.path);
     return 'pages' in pdf ? { ...file, pages: pdf.pages } : pdf.reason;

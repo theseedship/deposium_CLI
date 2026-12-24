@@ -5,7 +5,7 @@ import { formatOutput } from '../utils/formatter';
 import { initializeCommand, withErrorHandling } from '../utils/command-helpers';
 import { getErrorMessage } from '../utils/errors';
 import { parseOptionalInt } from '../utils/parsers';
-import { terminalData } from '../utils/terminal-text';
+import { terminalData, terminalText } from '../utils/terminal-text';
 import { spaceIdOf } from '../utils/space-ref';
 import { tr } from '../utils/i18n';
 import type { MCPDocument } from '../client/types';
@@ -23,6 +23,12 @@ function fileRow(file: MCPDocument): Record<string, unknown> {
     [tr('Status')]: file.doc_status,
     [tr('Added')]: file.created_at?.slice(0, 10),
   };
+}
+
+/** An empty variable or `..` would make another address: a script would believe it worked. */
+function documentId(id: string): string {
+  if (!/^[\w-]+$/.test(id)) throw new Error(tr('Not a document ID: "{0}"', terminalText(id)));
+  return id;
 }
 
 export const filesCommand = new Command('files').description(
@@ -96,7 +102,7 @@ filesCommand
         console.log(chalk.bold(tr('\n📄 Fetching document {0}...\n', chalk.cyan(id))));
       }
 
-      const doc = await client.getDocument(id);
+      const doc = await client.getDocument(documentId(id));
       formatOutput(doc, format);
     })
   );
@@ -124,7 +130,7 @@ filesCommand
         console.log(chalk.bold(tr('\n🔍 Checking document {0}...\n', chalk.cyan(id))));
       }
 
-      const doc = await client.getDocument(id);
+      const doc = await client.getDocument(documentId(id));
 
       const summary = {
         id: doc.id,
@@ -150,6 +156,7 @@ filesCommand
   .option('--silent', 'Suppress progress messages')
   .action(
     withErrorHandling(async (ids: string[], options) => {
+      ids.forEach(documentId); // All of them, before the first deletion.
       const { client } = await initializeCommand();
 
       if (!options.yes) {

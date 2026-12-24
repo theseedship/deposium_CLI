@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
-import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -590,4 +591,150 @@ describe('waiting for the end of the indexing', () => {
     // The whole time is used, and the state is read one last time at the end.
     expect(time).toBe(20_000);
   });
+});
+
+describe('nothing is sent or charged twice', () => {
+  const SPACE = 'aaaaaaaa-1111-4111-8111-111111111111';
+
+  test('one journal per destination, however its address and its ID are written', () => {
+    UploadJournal.open({ server: 'https://app.test/', spaceId: SPACE.toUpperCase() }).confirm([
+      { key: 'a', id: '1' },
+    ]);
+    for (const server of ['https://app.test', 'https://app.test/', 'https://APP.test:443'])
+      expect(UploadJournal.open({ server, spaceId: SPACE }).sent.get('a')).toBe('1');
+    expect(UploadJournal.open({ server: 'https://app.test' }).sent.size).toBe(0);
+    expect(UploadJournal.open({ server: 'https://app.test/other', spaceId: SPACE }).sent.size).toBe(
+      0
+    );
+  });
+
+  test.each([
+    ['https://app.test/', SPACE],
+    ['https://app.test', SPACE.toUpperCase()],
+  ])('the journal that version 3.5 kept for %s and %s is still read', async (server, spaceId) => {
+    const name = createHash('sha256')
+      .update(JSON.stringify([server, spaceId, '']))
+      .digest('hex');
+    const folder = path.join(home.folder, '.deposium', 'uploads');
+    await mkdir(folder, { recursive: true });
+    await writeFile(
+      path.join(folder, `${name.slice(0, 32)}.jsonl`),
+      '{"state":"sent","key":"old","id":"7"}\n{"state":"sending","key":"open","at":1}\n'
+    );
+    const journal = UploadJournal.open({ server, spaceId: spaceId.toLowerCase() });
+    expect(journal.sent.get('old')).toBe('7');
+    journal.confirm([{ key: 'open', id: '8' }]);
+    const again = UploadJournal.open({ server, spaceId: spaceId.toLowerCase() });
+    expect(again.unconfirmed.size).toBe(0);
+    expect(again.sent.get('open')).toBe('8');
+  });
+
+  test('a file edited or removed between two attempts does not leave', async () => {
+    const [edited, removed, kept] = await writeNotes(3);
+    const post = vi.spyOn(MCPClient.prototype, 'uploadBatch').mockImplementationOnce(async () => {
+      await writeFile(path.join(docs, edited), 'Another content');
+      await rm(path.join(docs, removed));
+      throw new TypeError('fetch failed');
+    });
+    const outcome = await send();
+    post.mockRestore();
+    expect(server.names()).toEqual([kept]);
+    expect(outcome.failed.map(({ file: { name } }) => name).sort()).toEqual([edited, removed]);
+    expect(outcome.stopped).toBeUndefined();
+  });
+
+  test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'a journal that can no longer be written stops the run, and what was stored is known',
+    async () => {
+      await writeNotes(15);
+      const folder = path.join(home.folder, '.deposium', 'uploads');
+      const setMode = async (mode: number) => {
+        for (const name of await readdir(folder)) await chmod(path.join(folder, name), mode);
+      };
+      const real = MCPClient.prototype.uploadBatch;
+      const post = vi
+        .spyOn(MCPClient.prototype, 'uploadBatch')
+        .mockImplementationOnce(async function (this: MCPClient, ...args) {
+          await setMode(0o400);
+          return real.apply(this, args);
+        });
+      const outcome = await send();
+      post.mockRestore();
+      expect(outcome.sent).toHaveLength(10);
+      expect(outcome.notSent).toHaveLength(5);
+      expect(outcome.stopped?.message).toContain('EACCES');
+      expect(waits).toEqual([]);
+
+      await setMode(0o600);
+      expect((await send()).sent).toHaveLength(5);
+      expect(server.names()).toHaveLength(15);
+      expect(new Set(server.names()).size).toBe(15);
+    }
+  );
+
+  test('stops when the server says for a quarter of an hour that it is storing', async () => {
+    await writeNotes(1);
+    const journal = UploadJournal.open({ server: url });
+    const { files } = await fingerprint((await collectFiles([docs])).files);
+    journal.sending(files, undefined);
+    const uploads = [
+      { upload_key: journal.unconfirmed.get(files[0].key)?.uploadKey, state: 'in_progress' },
+    ];
+    const state = vi
+      .spyOn(MCPClient.prototype, 'filesStatus')
+      .mockResolvedValue({ uploads } as never);
+    const outcome = await send({ resend: true });
+    state.mockRestore();
+    expect(outcome.stopped).toEqual({
+      reason: 'connection',
+      message: 'The server is still storing these files.',
+    });
+    expect(waits.reduce((sum, ms) => sum + ms, 0)).toBe(15 * 60_000);
+    expect(server.uploads).toHaveLength(0);
+  });
+
+  test('an ID that the server leaves out is missing, not ready', async () => {
+    const client = {
+      filesStatus: async () => ({
+        files: [],
+        missing_ids: [],
+        uploads: [],
+        automatic_indexing: true,
+      }),
+    };
+    const state = await waitUntilReady(client as never, ['5'], { timeoutMs: 1 });
+    expect(state.missing).toEqual(['5']);
+  });
+});
+
+test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  'a broken link or a file nobody may read does not hold back the folder',
+  async () => {
+    const [name] = await writeNotes(1);
+    await symlink(path.join(docs, 'gone.md'), path.join(docs, 'broken.md'));
+    await writeFile(path.join(docs, 'private.md'), 'private');
+    await chmod(path.join(docs, 'private.md'), 0o000);
+    const { files, skipped } = await collectFiles([docs]);
+    expect(files.map((found) => found.name)).toEqual([name]);
+    expect(skipped).toEqual(
+      ['broken.md', 'private.md'].map((left) => ({
+        path: path.join(docs, left),
+        reason: 'no_access',
+      }))
+    );
+  }
+);
+
+test('code libraries are left out of a folder, and sent when they are named', async () => {
+  const [name] = await writeNotes(1);
+  const library = path.join(docs, 'app', 'node_modules');
+  await mkdir(path.join(library, 'left-pad'), { recursive: true });
+  await writeFile(path.join(library, 'left-pad', 'README.md'), 'Read me');
+  for (const input of [docs, `${docs}/**/*.md`]) {
+    const { files, skipped } = await collectFiles([input]);
+    expect(files.map((found) => found.name)).toEqual([name]);
+    expect(skipped).toEqual([{ path: library, reason: 'dependencies' }]);
+  }
+  for (const input of [library, `${docs}/app/node_modules/**/*.md`])
+    expect((await collectFiles([input])).files.map((found) => found.name)).toEqual(['README.md']);
 });

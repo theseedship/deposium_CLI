@@ -72,7 +72,12 @@ interface UploadPlan {
 /** An interrupted request older than this has ended on the server. */
 const REQUEST_ENDED_AFTER = 30 * 60_000;
 const SHOWN = 10;
-const EXPECTED: ReadonlySet<string> = new Set(['too_large', 'protected', 'unreadable']);
+const EXPECTED: ReadonlySet<string> = new Set([
+  'too_large',
+  'protected',
+  'unreadable',
+  'no_access',
+]);
 
 export function parseEuros(value: string): number {
   const amount = Number(value.replace(',', '.'));

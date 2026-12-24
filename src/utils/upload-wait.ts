@@ -50,7 +50,8 @@ export async function readFilesState(
   const missing: string[] = [];
   let automaticIndexing = true;
   for (let start = 0; start < ids.length; start += IDS_PER_REQUEST) {
-    const answer = await client.filesStatus({ ids: ids.slice(start, start + IDS_PER_REQUEST) });
+    const asked = ids.slice(start, start + IDS_PER_REQUEST);
+    const answer = await client.filesStatus({ ids: asked });
     if (!answer)
       throw new Error(
         tr(
@@ -58,7 +59,8 @@ export async function readFilesState(
         )
       );
     for (const file of answer.files) found.set(String(file.id), file);
-    missing.push(...answer.missing_ids.map(String));
+    // An ID that the answer leaves out is not ready: nothing says that it is.
+    missing.push(...asked.filter((id) => !found.has(id)));
     automaticIndexing = answer.automatic_indexing;
   }
   return { files: ids.flatMap((id) => found.get(id) ?? []), missing, automaticIndexing };

@@ -18,7 +18,7 @@ import { BatchUploadError } from '../client/upload-error';
 import { getErrorMessage, hasErrorCauseWithCode } from './errors';
 import { tr } from './i18n';
 import { fileKey, type PreparedFile } from './upload-files';
-import type { UploadJournal } from './upload-journal';
+import { JournalError, type UploadJournal } from './upload-journal';
 
 export const FILES_PER_BATCH = 10;
 /** The request grows by a third in base64 and must stay far under proxy limits. */
@@ -42,6 +42,8 @@ const KEY_REMEMBERED_MS = 29 * 24 * 3_600_000;
 const KEYS_PER_REQUEST = 100;
 /** Time between two questions about a file the server is still storing. */
 const IN_PROGRESS_DELAY = 5_000;
+/** Then stop waiting: storing ten files never takes a quarter of an hour. */
+const IN_PROGRESS_CHECKS = (15 * 60_000) / IN_PROGRESS_DELAY;
 
 type UploadClient = Pick<
   MCPClient,
@@ -145,6 +147,9 @@ async function findStored(
   return stored;
 }
 
+/** The server has not finished an earlier request: sending more would not help. */
+class StillStoringError extends Error {}
+
 /**
  * Ask the server about the keys of these files, and wait for those it is still
  * storing. `undefined` when it cannot say: an older server, or files that left
@@ -161,7 +166,7 @@ async function askByKey(
     waiting.set(left.uploadKey, file);
   }
   const stored: SentFile[] = [];
-  for (;;) {
+  for (let checks = 1; ; checks++) {
     let inProgress = false;
     const keys = [...waiting.keys()];
     for (let start = 0; start < keys.length; start += KEYS_PER_REQUEST) {
@@ -177,6 +182,10 @@ async function askByKey(
       }
     }
     if (!inProgress) return stored;
+    if (checks > IN_PROGRESS_CHECKS) {
+      journal.confirm(stored.map(({ file, id }) => ({ key: file.key, id })));
+      throw new StillStoringError(tr('The server is still storing these files.'));
+    }
     await sleep(IN_PROGRESS_DELAY);
   }
 }
@@ -343,6 +352,8 @@ class UploadRun {
       try {
         // After a cut, first find out what the server kept.
         left = await this.withoutStored(left);
+        // The wait may have been long enough to edit or remove one.
+        if (attempt) left = await this.unchanged(left);
         if (!left.length) return;
 
         journal.sending(left, this.since);
@@ -357,6 +368,9 @@ class UploadRun {
           return this.stop(left, 'connection', tr('The server is still storing these files.'));
         await this.waitBefore(attempt, undefined);
       } catch (error) {
+        if (error instanceof JournalError) return this.stop(left, 'errors', getErrorMessage(error));
+        if (error instanceof StillStoringError)
+          return this.stop(left, 'connection', getErrorMessage(error));
         const verdict = sending || error instanceof MCPAuthError ? verdictOf(error) : 'check';
         // Only a request that left can tell that the server has none of its files.
         if (sending && verdict !== 'check') journal.release(left);

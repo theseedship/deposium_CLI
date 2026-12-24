@@ -34,5 +34,7 @@ export async function spaceIdOf(
   reference: string
 ): Promise<string> {
   const wanted = reference.trim();
-  return SPACE_ID.test(wanted) ? wanted : findSpace(await client.listSpaces(), wanted).id;
+  return SPACE_ID.test(wanted)
+    ? wanted.toLowerCase()
+    : findSpace(await client.listSpaces(), wanted).id;
 }
