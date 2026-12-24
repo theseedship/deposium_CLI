@@ -51,7 +51,7 @@ Detailed documentation is available in the `docs/` directory:
 | **[dspy](docs/commands/dspy.md)**                             | Query intent diagnostics (routing is internal) |
 | **[duckdb](docs/commands/duckdb.md)**                         | Server-internal database operations            |
 | **[evaluate](docs/commands/evaluate.md)**                     | Metrics, dashboards, and feedback              |
-| **[files](docs/commands/files.md)**                           | Manage documents (list/show/check/rm)          |
+| **[files](docs/commands/files.md)**                           | Send and manage documents                      |
 | **[graph](docs/commands/graph.md)**                           | Entities, relations and paths                  |
 | **[health](docs/commands/health.md)**                         | System health and connectivity                 |
 | **[intelligence](docs/commands/intelligence.md)**             | AI query analysis and hints                    |
