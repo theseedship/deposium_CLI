@@ -15,6 +15,9 @@ import { terminalText } from './terminal-text';
 import { euros } from './upload-report';
 
 const NAME_WIDTH = 26;
+const SERVICE_KEY_PREFIX = 'dep_svc_';
+/** The home informs: a slow server must not keep the menu closed. */
+const LONGEST_READ_MS = 5_000;
 const shorten = (value: string): string =>
   value.length > NAME_WIDTH ? `${value.slice(0, NAME_WIDTH - 1)}…` : value;
 const line = (label: string, value: string): string => `${chalk.gray(label.padEnd(10))} ${value}`;
@@ -42,6 +45,15 @@ export interface HomeState {
   lines: string[];
 }
 
+const noAnswer = (version: string): HomeState => ({
+  connected: false,
+  lines: [
+    brandTitle(version),
+    '',
+    chalk.yellow(tr('The server does not answer. Try again in a minute.')),
+  ],
+});
+
 /** Never asks anything and never fails: the menu opens in every case. */
 export async function readHome(version: string): Promise<HomeState> {
   const title = [brandTitle(version), ''];
@@ -61,7 +73,13 @@ export async function readHome(version: string): Promise<HomeState> {
         connected: false,
         lines: [...title, host, line(tr('Key'), chalk.yellow(tr('saved for another server')))],
       };
-    const client = new MCPClient(baseUrl, apiKey, { maxRetries: 0 });
+    // A server key must never leave the server it was made for.
+    if (apiKey.startsWith(SERVICE_KEY_PREFIX))
+      return {
+        connected: false,
+        lines: [...title, host, line(tr('Key'), chalk.red(tr('server key, not accepted here')))],
+      };
+    const client = new MCPClient(baseUrl, apiKey, { maxRetries: 0, timeout: LONGEST_READ_MS });
     const [key, spaces] = await Promise.all([
       readConnectedKey(client, baseUrl, apiKey),
       defaultSpace ? client.listSpaces().catch(() => []) : [],
@@ -79,15 +97,21 @@ export async function readHome(version: string): Promise<HomeState> {
       ],
     };
   } catch {
-    return {
-      connected: false,
-      lines: [...title, chalk.yellow(tr('The server does not answer. Try again in a minute.'))],
-    };
+    return noAnswer(version);
   }
 }
 
+/** Whatever each request does, the menu opens within this time. */
+async function readHomeInTime(version: string): Promise<HomeState> {
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<HomeState>((done) => {
+    timer = setTimeout(() => done(noAnswer(version)), LONGEST_READ_MS);
+  });
+  return Promise.race([readHome(version), late]).finally(() => clearTimeout(timer));
+}
+
 export async function openHome(version: string): Promise<boolean> {
-  const state = readHome(version);
+  const state = readHomeInTime(version);
   await showHome(
     state.then(({ lines }) => lines),
     [brandTitle(version), '', chalk.gray(tr('Connecting…'))]

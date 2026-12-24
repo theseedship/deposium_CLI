@@ -2,7 +2,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import { afterEach, expect, test, vi } from 'vitest';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { MCPClient } from '../client/mcp-client';
+import { printConnectedKey } from '../commands/auth';
+import { readHome } from '../utils/home';
+import { collectFiles } from '../utils/upload-files';
 import { aboutDuration, timeAgo } from '../utils/dates';
 import { initializeLanguage } from '../utils/i18n';
 import { keysLike, keyState, rightsLabel } from '../utils/key-rights';
@@ -12,6 +16,7 @@ import { formatAdvice, printReport } from '../utils/upload-report';
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
   initializeLanguage(undefined, undefined, {});
 });
@@ -85,4 +90,44 @@ test('explains the minute when the server restarts', async () => {
   const error = Object.assign(new Error('500'), { isAxiosError: true, response });
   vi.spyOn(client['client'], 'post').mockRejectedValue(error);
   await expect(client.callTool('any', {}, { spinner: false })).rejects.toThrow('restarting');
+});
+
+test('the home never sends a server key', async () => {
+  const request = vi.fn().mockRejectedValue(new Error('no network in this test'));
+  vi.stubGlobal('fetch', request);
+  const list = vi.spyOn(MCPClient.prototype, 'listApiKeys').mockRejectedValue(new Error('no'));
+  vi.stubEnv('DEPOSIUM_URL', 'https://app.example.test');
+  vi.stubEnv('DEPOSIUM_API_KEY', 'dep_svc_secret_of_the_server');
+  const home = await readHome('1.0.0');
+  expect(home.connected).toBe(false);
+  expect(home.lines.join(' ')).toContain('server key');
+  expect(home.lines.join(' ')).not.toContain('secret');
+  expect([request.mock.calls.length, list.mock.calls.length]).toEqual([0, 0]);
+
+  // With a user key it does ask, and a server that is down does not stop the menu.
+  vi.stubEnv('DEPOSIUM_API_KEY', 'dep_test_user_key');
+  expect((await readHome('1.0.0')).lines.join(' ')).toContain('does not answer');
+  expect(request).toHaveBeenCalledOnce();
+});
+
+test('a refused key is not described as a working one', () => {
+  const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+  printConnectedKey({ valid: false, scopes: [], source: 'environment' });
+  const shown = log.mock.calls.flat().join(' ');
+  expect(shown).toContain('invalid');
+  expect(shown).not.toMatch(/is valid|can search/);
+});
+
+test('imports a folder whose name looks like a pattern', async () => {
+  const base = await mkdtemp(path.join(os.tmpdir(), 'cli-home-'));
+  try {
+    const folder = path.join(base, 'reports [2026] {a,b}');
+    await mkdir(folder);
+    await writeFile(path.join(folder, 'note (1).md'), 'text');
+    expect((await collectFiles([folder])).files.map(({ name }) => name)).toEqual(['note (1).md']);
+    const file = path.join(folder, 'note (1).md');
+    expect((await collectFiles([file])).files).toHaveLength(1);
+  } finally {
+    await rm(base, { recursive: true });
+  }
 });

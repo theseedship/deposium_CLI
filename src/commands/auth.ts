@@ -32,7 +32,11 @@ const describeKey = (baseUrl: string, apiKey: string): Promise<ConnectedKey> =>
   readConnectedKey(new MCPClient(baseUrl, apiKey), baseUrl, apiKey);
 
 /** What the key in use is, and what it can do. */
-export function printConnectedKey({ scopes, entry }: ConnectedKey, hints = true): void {
+export function printConnectedKey({ valid, scopes, entry }: ConnectedKey, hints = true): void {
+  if (!valid) {
+    console.log(chalk.red(tr('❌ API key is invalid')));
+    return;
+  }
   const line = (label: string, value: string): void =>
     console.log(chalk.gray(label.padEnd(12)) + value);
   console.log(chalk.green(tr('✅ API key is valid\n')));

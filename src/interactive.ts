@@ -22,7 +22,6 @@ import { pickFolder } from './utils/pick-folder';
 import { readFilesState } from './utils/upload-wait';
 import { uploadFiles } from './commands/files-upload';
 import { printFilesState } from './commands/files-status';
-import * as glob from 'glob';
 
 /** Public terminal operations. Internal routers and database administration are not menu actions. */
 export const MAIN_OPERATIONS = [
@@ -201,7 +200,8 @@ async function importFiles(client: MCPClient, config: DeposiumConfig): Promise<v
   if (!source) return;
   const scope = await interactiveScope(client, config);
   await uploadFiles(
-    [glob.escape(source)],
+    // As it is: a folder may be called "reports [2026]".
+    [source],
     { confirm: true, wait: true, spaceName: scope.label, format: 'text' },
     scope.space_id
   );
