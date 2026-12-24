@@ -202,7 +202,8 @@ deposium --insecure health
 DEPOSIUM_INSECURE=true deposium health
 ```
 
-Localhost URLs (`localhost`, `127.0.0.1`, `*.local`) are always allowed over HTTP.
+Localhost URLs (`localhost`, `127.0.0.1`, `[::1]`) are always allowed over HTTP. Names in
+`*.local` belong to other machines of your network: they need HTTPS or `--insecure`.
 
 ### Proxy Support
 

@@ -42,7 +42,10 @@ What a program can rely on:
 
 - With `--format json`, stdout holds one JSON value: the data, without the MCP envelope.
 - Messages, warnings and errors go to stderr.
-- The exit code is 0 on success and 1 on failure, including when a tool reports one.
+- The exit code is 0 on success and 1 on failure, including when a tool reports one. It is
+  130 after Ctrl+C and 143 after `SIGTERM`.
+- A request that changes something is sent once. If its answer is lost, the command fails
+  and says that the action may be done: check before you run it again.
 - With `DEPOSIUM_API_KEY` set and `--format json`, nothing waits for an answer in the terminal.
 
 Pass each argument separately (`execFile`, `subprocess.run([...])`) rather than building

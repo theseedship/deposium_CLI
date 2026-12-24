@@ -1,8 +1,11 @@
+import { stripVTControlCharacters } from 'node:util';
 import { expect, test, vi } from 'vitest';
+import { printChatVerification } from '../utils/chat-output';
 import { createChatRenderer } from '../utils/chat-renderer';
 import { getErrorMessage } from '../utils/errors';
 import { formatOutput } from '../utils/formatter';
-import { terminalData, terminalText } from '../utils/terminal-text';
+import { jsonText, terminalData, terminalText } from '../utils/terminal-text';
+import { stdoutIsTerminal } from './helpers/terminal';
 
 test.each([
   ['\x1b[2JDescription\x07', 'Description'],
@@ -11,6 +14,8 @@ test.each([
   ['\u009d52;c;AAAA\u009cVisible', 'Visible'],
   ['Visible\x1b]unterminated', 'Visible'],
   ['Été\nnext\tcell\x00', 'Été\nnext\tcell'],
+  ['report\u202efdp.exe', 'reportfdp.exe'],
+  ['a\u2066b\u2069c', 'abc'],
 ])('terminal controls in %j cannot erase surrounding text or execute', (input, expected) => {
   expect(terminalText(input)).toBe(expected);
 });
@@ -44,7 +49,8 @@ test('error messages and every human output format drop terminal controls; JSON 
   expect(JSON.parse(written[0] ?? '')).toEqual(row);
 });
 
-test('streamed and replaced chat answers cannot drive the terminal', () => {
+test.each([true, false])('chat answers cannot drive a terminal (stdout is one: %s)', (terminal) => {
+  stdoutIsTerminal(terminal);
   const written: string[] = [];
   const spy = vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
     written.push(String(chunk));
@@ -56,7 +62,46 @@ test('streamed and replaced chat answers cannot drive the terminal', () => {
   screen.token('hi\u001b');
   screen.token(']52;c;ZXZpbA==\u0007');
   screen.replace('hi', `done${CLIPBOARD}\u001b[2J`);
+  screen.finish();
   spy.mockRestore();
   expect(hasControls(written.join(''))).toBe(false);
   expect(written.join('')).toContain('done');
+});
+
+test('JSON output escapes what a terminal obeys, and a parser reads the same data', () => {
+  const data = { name: 'a\u009b2Jb\u202ec\u007f', list: [1, 'é'] };
+  const text = jsonText(data);
+  expect(text).toMatch(/^[\n -~é]*$/);
+  expect(JSON.parse(text)).toEqual(data);
+  expect(jsonText(undefined)).toBe('null');
+});
+
+test('the severity of a verification note is cleaned like its text', () => {
+  const written: string[] = [];
+  const spy = vi.spyOn(console, 'log').mockImplementation((...args) => {
+    written.push(args.join(' '));
+  });
+  const issue = { severity: `high${CLIPBOARD}\u001b[2J`, message: 'Check the amount' };
+  for (const verbose of [true, false])
+    printChatVerification(
+      [{ validated: true, passed: false, action: 'human_review', issues: [issue] }],
+      verbose
+    );
+  spy.mockRestore();
+  expect(hasControls(written.join('\n'))).toBe(false);
+  expect(written.join('\n')).toContain('[high] Check the amount');
+});
+
+test('text output keeps what looks like a tag, and shows where a link leads', () => {
+  const written: string[] = [];
+  const spy = vi.spyOn(console, 'log').mockImplementation((...args) => {
+    written.push(args.join(' '));
+  });
+  const answer =
+    '<p>Write to &lt;<b>help</b>@example.com&gt;, use List<String> if a < b.</p> [the invoice](https://evil.example/x)';
+  formatOutput({ success: true, answer }, 'markdown');
+  spy.mockRestore();
+  const text = stripVTControlCharacters(written.join('\n')).replace(/\s+/g, ' ');
+  expect(text).toContain('Write to help@example.com, use List<String> if a < b.');
+  expect(text).toContain('the invoice (https://evil.example/x)');
 });

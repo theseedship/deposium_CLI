@@ -10,6 +10,7 @@
 import type { Readable, Writable } from 'node:stream';
 import { getErrorMessage } from '../utils/errors';
 import { parseSSEEvent } from './internals';
+import { readSSEFrames, splitLines } from './sse-frames';
 import { fetchWithoutRedirect } from './redirects';
 
 type RequestId = string | number;
@@ -45,40 +46,19 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 const isRpcMessage = (value: unknown): value is JsonRpcMessage =>
   isObject(value) && ('method' in value || 'result' in value || isObject(value.error));
 
+/** What a server or a proxy says when its answer is not JSON-RPC, such as an HTTP error. */
+function plainReason(value: unknown): string | undefined {
+  if (!isObject(value)) return undefined;
+  const nested = isObject(value.error) ? value.error.message : value.error;
+  const reason = [nested, value.message].find((text) => typeof text === 'string' && text);
+  return typeof reason === 'string' ? getErrorMessage(reason).slice(0, 500) : undefined;
+}
+
 const failure = (id: RequestId | null, code: number, message: string): JsonRpcMessage => ({
   jsonrpc: '2.0',
   id,
   error: { code, message },
 });
-
-/** `readline` also cuts at U+2028, which JSON strings may contain as is. */
-async function* splitText(
-  source: AsyncIterable<string>,
-  separator: string
-): AsyncGenerator<string> {
-  let rest = '';
-  for await (const chunk of source) {
-    const parts = (rest + chunk).split(separator);
-    rest = parts.pop() ?? '';
-    yield* parts;
-  }
-  yield rest;
-}
-
-/** An event ends at an empty line, and its lines may end with CRLF. */
-async function* splitEvents(source: AsyncIterable<string>): AsyncGenerator<string> {
-  let event = '';
-  for await (const line of splitText(source, '\n')) {
-    const text = line.replace(/\r$/, '');
-    if (text) {
-      event += `${text}\n`;
-      continue;
-    }
-    yield event;
-    event = '';
-  }
-  yield event;
-}
 
 /** The messages of an HTTP answer: one JSON document, or a stream of events. */
 async function* readReplies(response: Response): AsyncGenerator<unknown> {
@@ -86,7 +66,7 @@ async function* readReplies(response: Response): AsyncGenerator<unknown> {
     yield await response.json().catch(() => undefined);
     return;
   }
-  for await (const event of splitEvents(response.body.pipeThrough(new TextDecoderStream()))) {
+  for await (const event of readSSEFrames(response.body)) {
     const { dataStr } = parseSSEEvent(event);
     if (dataStr) yield JSON.parse(dataStr);
   }
@@ -116,8 +96,13 @@ export async function* askMcpServer(
       body: JSON.stringify(request),
       signal: cancelled ? AbortSignal.any([cancelled, timeout]) : timeout,
     });
+    let reason: string | undefined;
     for await (const reply of readReplies(response)) {
-      if (!isRpcMessage(reply)) continue;
+      // An MCP client refuses a message without this field, and would wait for another one.
+      if (!isRpcMessage(reply) || reply.jsonrpc !== '2.0') {
+        reason ??= plainReason(reply);
+        continue;
+      }
       if (reply.method !== undefined) {
         yield reply;
         continue;
@@ -129,7 +114,7 @@ export async function* askMcpServer(
     yield failure(
       request.id,
       INTERNAL_ERROR,
-      `The Deposium MCP server gave no usable answer (HTTP ${response.status}).`
+      `The Deposium MCP server gave no usable answer (HTTP ${response.status})${reason ? `: ${reason}` : '.'}`
     );
   } catch (error) {
     // `fetch failed` says nothing: the reason is in its cause.
@@ -184,7 +169,7 @@ export async function runMcpBridge(
   }
 
   input.setEncoding('utf8');
-  for await (const line of splitText(input, '\n')) {
+  for await (const line of splitLines(input)) {
     if (!line.trim()) continue;
     let parsed: unknown;
     try {

@@ -1,10 +1,12 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { runChatTurn } from '../chat';
 import type { MCPClient, ChatStreamOptions } from '../client/mcp-client';
+import { stdoutIsTerminal } from './helpers/terminal';
 const activity = () => ({ start: vi.fn(), phase: vi.fn(), stop: vi.fn() });
 afterEach(() => vi.restoreAllMocks());
 
 test('tokens are written as received, with activity stopped before writing', async () => {
+  stdoutIsTerminal();
   vi.spyOn(console, 'log').mockImplementation(() => {});
   const output: string[] = [];
   const progress = activity();

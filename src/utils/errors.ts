@@ -54,3 +54,13 @@ export function hasErrorCauseWithCode(error: unknown, code: string): boolean {
   }
   return false;
 }
+
+/**
+ * The user pressed Ctrl+C at a question: nothing to report, and no reason to ask again.
+ * The prompt library throws the same error when its input ends, which is a problem to report.
+ */
+export function isPromptExit(error: unknown): boolean {
+  return (
+    error instanceof Error && error.name === 'ExitPromptError' && error.message.includes('SIGINT')
+  );
+}

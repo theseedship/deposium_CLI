@@ -197,3 +197,11 @@ test('reports bad input and accepts several messages in one array', async () => 
     { jsonrpc: '2.0', id: 2, result: { method: 'a' } },
   ]);
 });
+
+test('an HTTP error without JSON-RPC becomes a valid message, with its reason', async () => {
+  answer = (_, response) => json(response, { error: { message: 'Rate limit exceeded' } }, 429);
+  write({ id: 7, method: 'tools/list' });
+  const [reply] = await finish();
+  expect(reply).toMatchObject({ jsonrpc: '2.0', id: 7, error: { code: -32603 } });
+  expect(reply.error.message).toContain('(HTTP 429): Rate limit exceeded');
+});

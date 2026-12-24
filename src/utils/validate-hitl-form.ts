@@ -18,7 +18,7 @@
 import inquirer from 'inquirer';
 import chalk from 'chalk';
 import fs from 'node:fs';
-import { terminalText } from './terminal-text';
+import { jsonText, terminalText } from './terminal-text';
 import type {
   ValidateChatPrompt,
   ValidateFormField,
@@ -62,7 +62,7 @@ export async function handleValidateChatPrompt(
     // process.exit is synchronous and Node may terminate before the
     // kernel pipe buffer flushes — truncating the JSON for downstream
     // `| jq` consumers on slow pipes or CI runners.
-    process.stdout.write(JSON.stringify({ chat_prompt: prompt }, null, 2) + '\n', () => {
+    process.stdout.write(jsonText({ chat_prompt: prompt }) + '\n', () => {
       process.exit(0);
     });
     // Unreachable in practice but keeps the function's return-shape
@@ -151,6 +151,12 @@ async function promptMissingDocument(prompt: ValidateChatPrompt): Promise<HitlPr
   };
 }
 
+/** The prompt library prints the raw value when a choice has no name. */
+const choice = ({ label, value }: { label?: string; value: string }) => ({
+  name: terminalText(label) || terminalText(value),
+  value,
+});
+
 /**
  * `classification_correction` flow — single `select` field with thematic
  * options. Returns Mode B `hitl_response`.
@@ -171,7 +177,7 @@ async function promptClassificationCorrection(
       type: 'select',
       name: 'value',
       message: terminalText(selectField.label),
-      choices: selectField.options.map((o) => ({ name: terminalText(o.label), value: o.value })),
+      choices: selectField.options.map(choice),
       default: selectField.default,
     },
   ]);
@@ -201,7 +207,7 @@ async function promptRuleClarification(prompt: ValidateChatPrompt): Promise<Hitl
           message: terminalText(field.label),
           // Show placeholder as the default so the user can hit Enter to use it
           // when it represents a sensible default suggestion from the server.
-          ...(field.placeholder !== undefined ? { default: field.placeholder } : {}),
+          default: terminalText(field.placeholder) || undefined,
           validate: (input: string) => {
             if (field.required && input.trim().length === 0) {
               return `${terminalText(field.label)} is required.`;
@@ -217,7 +223,7 @@ async function promptRuleClarification(prompt: ValidateChatPrompt): Promise<Hitl
           type: 'select',
           name: 'value',
           message: terminalText(field.label),
-          choices: field.options.map((o) => ({ name: terminalText(o.label), value: o.value })),
+          choices: field.options.map(choice),
           default: field.default,
         },
       ]);

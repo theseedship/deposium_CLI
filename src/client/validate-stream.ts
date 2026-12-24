@@ -14,6 +14,7 @@
  * @module client/validate-stream
  */
 import { parseSSEEvent } from './internals';
+import { readSSEFrames } from './sse-frames';
 import type {
   ValidateChatPrompt,
   ValidateEvents,
@@ -43,32 +44,12 @@ export async function consumeValidateStream(
   if (!responseBody) {
     throw new Error('Validate stream has no body');
   }
-  const reader = responseBody.pipeThrough(new TextDecoderStream()).getReader();
-  let buffer = '';
-
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) {
-      if (buffer.trim()) {
-        const result = await handleValidateChunk(buffer, handlers);
-        if (result) return result;
-      }
-      throw new Error('Validate stream ended without a terminal event');
-    }
-
-    buffer += value;
-    const parts = buffer.split('\n\n');
-    buffer = parts.pop() ?? '';
-
-    for (const part of parts) {
-      const result = await handleValidateChunk(part, handlers);
-      if (result) {
-        // Cancel the stream so the connection can close before we resume.
-        reader.cancel().catch(() => {});
-        return result;
-      }
-    }
+  // Leaving the loop cancels the stream, so the connection can close before we resume.
+  for await (const frame of readSSEFrames(responseBody)) {
+    const result = await handleValidateChunk(frame, handlers);
+    if (result) return result;
   }
+  throw new Error('Validate stream ended without a terminal event');
 }
 
 /**

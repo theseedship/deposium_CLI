@@ -6,7 +6,8 @@ import fs from 'node:fs';
 import chalk from 'chalk';
 
 /**
- * Check if a URL is a localhost/development URL
+ * Check if a URL stays on this machine. `*.local` does not: these names belong to
+ * other machines of the local network, where clear-text traffic can be read.
  */
 function isLocalhostUrl(url: string): boolean {
   try {
@@ -14,8 +15,8 @@ function isLocalhostUrl(url: string): boolean {
     return (
       parsed.hostname === 'localhost' ||
       parsed.hostname === '127.0.0.1' ||
+      parsed.hostname === '[::1]' ||
       parsed.hostname === '0.0.0.0' ||
-      parsed.hostname.endsWith('.local') ||
       parsed.hostname.endsWith('.localhost')
     );
   } catch {

@@ -11,7 +11,7 @@ import { Command } from 'commander';
 import { MCPClient, MCPClientOptions } from '../client/mcp-client';
 import { getConfig, getBaseUrl, isInsecureMode, DeposiumConfig } from './config';
 import { ensureAuthenticated } from './auth';
-import { getErrorMessage as _getErrorMessage } from './errors';
+import { getErrorMessage as _getErrorMessage, isPromptExit } from './errors';
 import { spaceIdOf } from './space-ref';
 import { terminalData } from './terminal-text';
 import { isPartialAnswer } from './mcp-content';
@@ -112,6 +112,7 @@ export async function resolveSpace(
  * @param silent - If true, suppress detailed error output
  */
 export function handleCommandError(error: unknown, silent: boolean = false): never {
+  if (isPromptExit(error)) process.exit(130);
   const message = getErrorMessage(error);
 
   if (!silent) {

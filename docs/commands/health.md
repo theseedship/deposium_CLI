@@ -19,7 +19,8 @@ deposium health [options]
 `--format json` retains the original health response (or verbose details) on stdout.
 Only explicit `--context` adds a `{ health, context }` envelope; with `--verbose`,
 that envelope also includes `details`. See [Settings](settings.md). Progress and dashboard formatting are suppressed; failures go to
-stderr and return a nonzero exit code.
+stderr and return a nonzero exit code. An address that answers without being a Deposium
+server is a failure.
 Format names are case-insensitive. JSON mode never prompts for credentials; use
 `deposium auth login` separately if authentication is required.
 
