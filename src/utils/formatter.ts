@@ -29,10 +29,38 @@ interface CompoundAIResult {
   reasoning?: string;
 }
 
-function renderMarkdownText(input: string): string {
-  const width = Math.max(20, Math.min(100, process.stdout.columns ?? 80));
-  const renderer = new Marked(markedTerminal({ width, reflowText: true }), {
+export function renderMarkdownText(input: string): string {
+  // A list item is indented after it is wrapped: leave it room before the edge.
+  const width = Math.max(20, Math.min(100, process.stdout.columns ?? 80) - 8);
+  // `:smile:` is what the answer says, not a picture to put in its place.
+  const renderer = new Marked(markedTerminal({ width, reflowText: true, emoji: false }), {
+    // marked-terminal leaves the text of a tight list as it is: its `**` stay, and the
+    // terminal cuts its long lines inside a word. A paragraph is styled and wrapped.
+    walkTokens(token) {
+      if (token.type !== 'list_item') return;
+      for (const part of token.tokens ?? []) if (part.type === 'text') part.type = 'paragraph';
+    },
     renderer: {
+      // marked-terminal numbers every list from 1, and the bullets nested in it too.
+      list({ items, ordered, loose, start }) {
+        const first = typeof start === 'number' ? start : 1;
+        const rendered = items.map((item, index) => {
+          const marker = ordered ? `${first + index}. ` : '* ';
+          const box = item.task ? `[${item.checked ? 'X' : ' '}] ` : '';
+          const body = item.tokens
+            .filter((token) => token.type !== 'space' && token.type !== 'checkbox')
+            .map((token) => {
+              if ('tokens' in token && token.tokens)
+                token.tokens = token.tokens.filter((part) => part.type !== 'checkbox');
+              const text = this.parser.parse([token]).replace(/^\n+|\s+$/g, '');
+              // A nested list lines up under the text of its item.
+              return token.type === 'list' ? text.replace(/^ {4}/gm, '') : text;
+            })
+            .join(loose ? '\n\n' : '\n');
+          return marker + box + body.replace(/\n/g, `\n${' '.repeat(marker.length)}`);
+        });
+        return `${rendered.join(loose ? '\n\n' : '\n').replace(/^(?=.)/gm, '    ')}\n\n`;
+      },
       // A clickable text would hide where it leads: always write the address.
       link({ href, tokens }) {
         const text = this.parser.parseInline(tokens);

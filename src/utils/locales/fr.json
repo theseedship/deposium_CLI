@@ -941,5 +941,6 @@
   "This question asks to read all the documents. Run again with --on-ambiguous pick-first for a quick search that does not read them all, or run it in a terminal to confirm the full reading.": "Cette question demande de lire tous les documents. Relancez avec --on-ambiguous pick-first pour une recherche rapide, qui ne les lit pas tous, ou lancez-la dans un terminal pour confirmer la lecture complète.",
   "The server asks whether it may search the web. Run again with --on-ambiguous pick-first to stay in your documents, or run it in a terminal to choose.": "Le serveur demande s'il peut chercher sur le web. Relancez avec --on-ambiguous pick-first pour rester sur vos documents, ou lancez la commande dans un terminal pour choisir.",
   "The server needs a choice to continue. Run again with --on-ambiguous pick-first to take the default one, or run it in a terminal to choose.": "Le serveur a besoin d'un choix pour continuer. Relancez avec --on-ambiguous pick-first pour prendre le choix par défaut, ou lancez la commande dans un terminal pour choisir.",
-  "--on-ambiguous prompt cannot be used with JSON: the question would corrupt it.": "--on-ambiguous prompt est impossible en JSON : la question abîmerait la sortie."
+  "--on-ambiguous prompt cannot be used with JSON: the question would corrupt it.": "--on-ambiguous prompt est impossible en JSON : la question abîmerait la sortie.",
+  "\n\n⚠️  The answer below replaces the text above.": "\n\n⚠️  La réponse ci-dessous remplace le texte ci-dessus."
 }
