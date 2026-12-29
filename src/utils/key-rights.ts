@@ -28,11 +28,12 @@ const has = (scopes: readonly string[], ...wanted: string[]): boolean =>
 
 export const canSend = (scopes: readonly string[]): boolean => has(scopes, 'write', 'admin');
 
-/** The rights as the server applies them: `write` is enough to delete. */
+/** The rights as the server applies them: deleting a document takes `delete`, not `write`. */
 export function rightsLabel(scopes: readonly string[]): string {
   if (has(scopes, 'admin')) return tr('full access');
-  if (has(scopes, 'write')) return tr('read, send and delete');
-  if (has(scopes, 'delete')) return tr('read and delete');
+  const erases = has(scopes, 'delete');
+  if (has(scopes, 'write')) return erases ? tr('read, send and delete') : tr('read and send');
+  if (erases) return tr('read and delete');
   if (has(scopes, 'read')) return tr('read only');
   return scopes.length ? scopes.join(', ') : tr('no right');
 }
@@ -41,8 +42,12 @@ export function rightsLabel(scopes: readonly string[]): string {
 export function rightsExplained(scopes: readonly string[]): string {
   if (has(scopes, 'admin'))
     return tr('It can search, send and delete documents, and manage your API keys.');
-  if (has(scopes, 'write')) return tr('It can search, send and delete documents.');
-  if (has(scopes, 'delete')) return tr('It can search and delete documents, not send any.');
+  const erases = has(scopes, 'delete');
+  if (has(scopes, 'write'))
+    return erases
+      ? tr('It can search, send and delete documents.')
+      : tr('It can search and send documents, not delete any.');
+  if (erases) return tr('It can search and delete documents, not send any.');
   return tr('It can search and ask questions. It cannot send, change or delete anything.');
 }
 

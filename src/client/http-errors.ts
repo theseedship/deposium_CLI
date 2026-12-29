@@ -11,6 +11,8 @@
  */
 import { AxiosHeaders, type AxiosError } from 'axios';
 import { buildAuthError } from './auth-error';
+import { tr } from '../utils/i18n';
+import { terminalText } from '../utils/terminal-text';
 
 /**
  * The canonical "server unreachable" error. Use this everywhere
@@ -48,6 +50,29 @@ function forbiddenDetails(data: unknown): { code?: string; detail?: string } {
   };
 }
 
+/**
+ * A plan refusal in the language of the CLI. The server's own sentence has a fixed
+ * language, so only its fields are used; `minimum_plan` may be absent or null.
+ */
+function planRefusal(data: unknown, baseUrl: string): string {
+  const { feature, minimum_plan: plan } = data as { feature?: unknown; minimum_plan?: unknown };
+  const cli = feature === 'cli';
+  let sentence: string;
+  if (typeof plan === 'string' && plan) {
+    const starts = cli
+      ? 'The CLI starts with the {0} plan.'
+      : 'This feature starts with the {0} plan.';
+    sentence = tr(starts, terminalText(plan));
+  } else {
+    sentence = tr(
+      cli ? 'Your plan does not include the CLI.' : 'Your plan does not include this feature.'
+    );
+  }
+  // Another server has another billing page, or none: better no link than a wrong one.
+  const hosted = URL.canParse(baseUrl) && new URL(baseUrl).hostname === 'app.deposium.ai';
+  return hosted ? `${sentence} ${tr('Change plan: app.deposium.ai/billing')}` : sentence;
+}
+
 /** Classify a 403 for Axios tool/REST calls and native-fetch streams alike. */
 export function describeForbiddenResponse(
   data: unknown,
@@ -64,14 +89,7 @@ export function describeForbiddenResponse(
   }
 
   const { code, detail } = forbiddenDetails(data);
-  if (code === 'FEATURE_LOCKED') {
-    return {
-      message:
-        `Feature unavailable (403): ${detail ?? 'This feature is not enabled for your account.'}\n` +
-        'Check your Deposium plan and enabled features.',
-      code,
-    };
-  }
+  if (code === 'FEATURE_LOCKED') return { message: planRefusal(data, baseUrl), code };
 
   return {
     message:

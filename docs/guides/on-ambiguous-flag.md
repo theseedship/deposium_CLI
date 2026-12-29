@@ -1,4 +1,4 @@
-# `--on-ambiguous` — HITL policy for `deposium chat` and `deposium validate`
+# `--on-ambiguous` — HITL policy for `deposium chat`, `ask` and `validate`
 
 > Revision: 2026-04-27 · Human-In-The-Loop policy for the CLI chat + validate streams
 
@@ -10,7 +10,7 @@ controls the response policy.
 
 > **Two mode families** — `chat` accepts 4 modes
 > (`prompt | fail | dump | pick-first`); `validate` accepts the 3-mode
-> subset (`prompt | fail | dump`) because the validate macro emits only
+> subset (`prompt | fail | dump`; `ask` takes the same 4 as `chat`) because the validate macro emits only
 > `chat_prompt type='form'`, never `'choice'`, so `pick-first` has no
 > semantic meaning there.
 

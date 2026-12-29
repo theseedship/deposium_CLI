@@ -144,7 +144,7 @@ describe('MCPClient', () => {
       [
         { code: 'FEATURE_LOCKED', error: 'Search is locked' },
         {},
-        /Feature unavailable \(403\).*Search is locked/s,
+        /^Your plan does not include this feature\./,
         'FEATURE_LOCKED',
       ],
       [
@@ -1153,7 +1153,7 @@ describe('MCPClient — wire format guard', () => {
     spy.get.mockRejectedValueOnce(error);
 
     await expect(client.listDocuments()).rejects.toBe(error);
-    expect(error.message).toMatch(/Feature unavailable \(403\).*Document access is locked/s);
+    expect(error.message).toMatch(/^Your plan does not include this feature\./);
     expect(error.code).toBe('ERR_BAD_REQUEST');
     expect(error.response?.status).toBe(403);
     expect((error.response?.data as { code: string }).code).toBe('FEATURE_LOCKED');

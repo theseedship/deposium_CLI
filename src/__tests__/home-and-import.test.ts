@@ -9,7 +9,7 @@ import { readHome } from '../utils/home';
 import { collectFiles } from '../utils/upload-files';
 import { aboutDuration, timeAgo } from '../utils/dates';
 import { initializeLanguage } from '../utils/i18n';
-import { keysLike, keyState, rightsLabel } from '../utils/key-rights';
+import { keysLike, keyState, rightsExplained, rightsLabel } from '../utils/key-rights';
 import { cleanPath } from '../utils/pick-folder';
 import { progressBar, timeLeft } from '../utils/progress-bar';
 import { formatAdvice, printReport } from '../utils/upload-report';
@@ -23,7 +23,9 @@ afterEach(() => {
 
 test('says the rights as the server applies them', () => {
   expect(rightsLabel(['read'])).toBe('read only');
-  expect(rightsLabel(['read', 'write'])).toBe('read, send and delete');
+  expect(rightsLabel(['read', 'write'])).toBe('read and send');
+  expect(rightsLabel(['read', 'write', 'delete'])).toBe('read, send and delete');
+  expect(rightsExplained(['read', 'write'])).toContain('not delete');
   expect(rightsLabel(['read', 'delete'])).toBe('read and delete');
   expect(rightsLabel(['read', 'admin'])).toBe('full access');
   expect(rightsLabel(['export'])).toBe('export');

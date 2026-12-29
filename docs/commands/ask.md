@@ -13,6 +13,13 @@ deposium ask "What is the termination notice?" --space Contracts --format json
 - `-s, --space <id>`: Space ID or name (default: your saved default space).
 - `-f, --format <type>`: `text` (default) or `json`.
 - `--verbose`: Show all verification notes after the answer (text only).
+- `--on-ambiguous <mode>`: what to do when the server asks a question before it answers:
+  `prompt`, `fail`, `dump` or `pick-first`, as in [`chat`](../guides/on-ambiguous-flag.md).
+  The default is `prompt` in a terminal, `fail` otherwise. With `--format json` the default
+  is `fail`, and `prompt` is refused.
+
+When the server asks to read all the documents, `pick-first` runs a quick search instead.
+Only a terminal can confirm the full reading.
 
 ## JSON output
 
@@ -34,8 +41,8 @@ true, read the sources before you use the answer; a warning also goes to stderr,
 exit code stays 0. The field is absent when the server did not check the answer.
 
 The command exits with code 1, and prints nothing on stdout, when the answer is
-blocked, incomplete, or needs a choice from you. It never prints half an answer as
-if it were complete.
+blocked, incomplete, or stops on a question (see `--on-ambiguous`; `dump` prints the
+question and exits with code 0). It never prints half an answer as if it were complete.
 
 In a terminal, the text output appears as it is written. In a file or a pipe, it is
 written once, in its final version. In both cases, a part of the answer can be on

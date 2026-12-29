@@ -232,11 +232,21 @@ export async function runMcpTool<T = unknown>(
   }
   const result = await client.callTool(toolName, args, { spinner: opts.spinner ?? true });
   if (result.isError) {
-    console.error(chalk.red(tr('\n❌ {0} failed:', tr(opts.label))), terminalData(result.content));
+    const content = terminalData(result.content);
+    console.error(chalk.red(tr('\n❌ {0} failed:', tr(opts.label))), failureText(content));
     process.exit(1);
   }
   warnIfPartial(result.content);
   return result.content as T;
+}
+
+/**
+ * A failed request comes back as the client's envelope (message, status, request ID):
+ * only the message is for a person. What a tool itself answers is shown as it is.
+ */
+function failureText(content: unknown): unknown {
+  const envelope = content as { message?: unknown; requestId?: unknown } | null;
+  return typeof envelope?.message === 'string' && envelope.requestId ? envelope.message : content;
 }
 
 /** On stderr, so that it never mixes with JSON output. */

@@ -162,3 +162,61 @@ describe('text output', () => {
     expect(errors.trim().split('\n')).toHaveLength(1);
   });
 });
+
+describe('a question the server asks back', () => {
+  const exhaustive = {
+    type: 'confirm',
+    prompt_id: undefined,
+    waiting_for: 'exhaustive_confirm',
+    default_choice: { value: 'cancel' },
+  };
+  /** The first stream asks, the second one answers. */
+  const askBack = () =>
+    chatStream.mockImplementation(async (_url, _question, on: ChatStreamOptions) => {
+      if (!on.chatPromptContext) on.onChatPrompt?.(exhaustive as never);
+      else on.onToken?.('Quick answer');
+      on.onDone?.({} as never);
+    });
+  const run = (...args: string[]) =>
+    askCommand.parseAsync(['node', 'test', 'Why?', '--space', SPACE, ...args]);
+
+  test('without a choice, the error says how to run again', async () => {
+    askBack();
+    const error = await ask().catch((e: Error) => e.message);
+    expect(error).toMatch(/read all the documents.*--on-ambiguous pick-first/s);
+    expect(error).not.toContain('undefined');
+    expect(chatStream).toHaveBeenCalledTimes(1);
+  });
+
+  test('--on-ambiguous pick-first continues with a quick search, in JSON', async () => {
+    askBack();
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    await run('--format', 'json', '--on-ambiguous', 'pick-first');
+    expect(JSON.parse(log.mock.calls.flat().join('\n'))).toEqual({
+      answer: 'Quick answer',
+      sources: [],
+      space_id: SPACE,
+    });
+    expect(chatStream.mock.calls[1][2]).toMatchObject({
+      analysisEffort: 'quick',
+      chatPromptContext: { original_query: 'Why?', selected_value: 'cancel' },
+    });
+  });
+
+  test('--on-ambiguous pick-first continues in text too', async () => {
+    askBack();
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    await run('--format', 'text', '--on-ambiguous', 'pick-first');
+    expect(chatStream).toHaveBeenCalledTimes(2);
+    process.exitCode = undefined;
+  });
+
+  test('--on-ambiguous prompt is refused with JSON', async () => {
+    const exit = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
+    await run('--format', 'json', '--on-ambiguous', 'prompt');
+    expect(exit).toHaveBeenCalledWith(1);
+    expect(vi.mocked(console.error).mock.calls.flat().join(' ')).toContain('JSON');
+    expect(chatStream).not.toHaveBeenCalled();
+  });
+});
