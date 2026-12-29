@@ -203,6 +203,24 @@ describe('a question the server asks back', () => {
     });
   });
 
+  test('an agent that pauses halfway keeps what it had already written', async () => {
+    const pause = { type: 'choice', correlation_id: 'pause-1', config: { options: [] } };
+    chatStream.mockImplementation(async (_url, _question, on: ChatStreamOptions) => {
+      on.onToken?.('First part, ');
+      on.onChatPrompt?.({ ...pause, default_choice: { value: 'a' } } as never);
+      on.onDone?.({} as never);
+    });
+    const resumeAgent = vi.fn(async (_url, _id, _decision, on: ChatStreamOptions) => {
+      on.onToken?.('second part.');
+      on.onDone?.({} as never);
+    });
+    const server = { url: 'http://localhost', viaApp: false } as never;
+    const client = { chatStream, resumeAgent } as never;
+    const result = await askQuestion(client, server, 'Why?', SPACE, 'pick-first');
+    expect(result.answer).toBe('First part, second part.');
+    expect(chatStream).toHaveBeenCalledTimes(1);
+  });
+
   test('--on-ambiguous pick-first continues in text too', async () => {
     askBack();
     vi.spyOn(console, 'log').mockImplementation(() => {});

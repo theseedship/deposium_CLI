@@ -71,8 +71,9 @@ export async function askQuestion(
     const prompt = prompts.shift() as SSEChatPrompt;
     const decision = await handleChatPrompt(prompt, onAmbiguous);
     console.error(resumingLine(decision).trimEnd());
-    // Only the stream that follows the decision can finish the answer.
-    answer = '';
+    // Only the stream that follows the decision can finish the answer. An agent goes on
+    // from what it wrote; without a correlation ID the question is asked again from the start.
+    if (!prompt.correlation_id) answer = '';
     done = false;
     const turn = { client, streamUrl: server.url, message: question };
     await resumeChatPrompt(turn, prompt, decision, streamOptions);
