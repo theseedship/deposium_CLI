@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { stripVTControlCharacters } from 'node:util';
 import { createChatRenderer } from '../utils/chat-renderer';
 import { markdownBlocks } from '../utils/markdown-blocks';
+import { renderMarkdownText } from '../utils/formatter';
 import { rowsOf } from '../utils/terminal-rows';
 
 const ANSWER =
@@ -254,4 +255,52 @@ test('an emoji with a variation selector takes one cell or two, according to the
   // The two readings do not give the same rows: nothing is erased.
   expect(play(`**a** ${'☀️'.repeat(8)}`, { columns: 20 }).output).not.toContain('\u001b[J');
   expect(play('**a** ✈️', { columns: 20 }).output).toContain('\u001b[J');
+});
+
+const parts = Array.from({ length: 30 }, (_, i) => `**Part ${i}**\n\n`).join('');
+
+test.each([
+  ['code, then a blank line', `\`\`\`\n${'code\n'.repeat(600)}\`\`\`\n\n${parts}`],
+  ['code, then text at once', `\`\`\`\n${'code\n'.repeat(600)}\`\`\`\n${parts}`],
+  ['a paragraph', `${'words\n'.repeat(600)}\n${parts}`],
+])('only the very tall block stays raw: %s', (_name, answer) => {
+  lexed.calls = 0;
+  const { shown } = play(answer, { rows: 24 });
+  expect(shown).not.toContain('**Part');
+  expect(count(shown, 'Part 0\n')).toBe(1);
+  expect(lexed.calls).toBeLessThan(140);
+});
+
+test('a very tall list with blank lines is not analyzed at every item', () => {
+  lexed.calls = 0;
+  play('- item\n\n'.repeat(400), { rows: 24 });
+  expect(lexed.calls).toBeLessThan(100);
+});
+
+test('the rewritten text keeps the numbers, boxes and words of the answer', () => {
+  const render = (text: string) => stripVTControlCharacters(renderMarkdownText(text)).trimEnd();
+  expect(render('7. Resume\n8. Verify')).toMatch(/7\. Resume\n +8\. Verify/);
+  expect(render('3. a\n\n4. b')).toMatch(/3\. a\n+ +4\. b/);
+  expect(render('1. a\n   - b\n   - c\n2. d')).toMatch(/1\. a\n +\* b\n +\* c\n +2\. d/);
+  expect(render('- [x] done\n- [ ] todo')).toMatch(/\* \[X\] +done\n +\* \[ \] +todo/);
+  expect(render('- [x] done')).not.toMatch(/\[X\].*\[X\]/);
+  expect(render('type :smile: here')).toBe('type :smile: here');
+  expect(render('- a\n\n  ```\n  x\n\n  y\n  ```')).toMatch(/x\n *\n +y/);
+});
+
+test('a list frozen in the middle of the answer keeps its start', () => {
+  const { shown } = play(`${'text\n\n'.repeat(20)}7. Resume\n8. Verify\n\n${parts}`, { rows: 12 });
+  expect(shown).toMatch(/7\. Resume\n +8\. Verify/);
+});
+
+test('headings right after the closing fence of a very tall block are formatted', () => {
+  const headings = Array.from({ length: 30 }, (_, i) => `## **Head ${i}**\n`).join('');
+  const { shown } = play(`\`\`\`\n${'code\n'.repeat(600)}\`\`\`\n${headings}`, { rows: 24 });
+  expect(shown).not.toContain('**Head');
+});
+
+test('blank lines inside a very tall code block do not ask for an analysis each', () => {
+  lexed.calls = 0;
+  play(`\`\`\`\n${'code\n\n'.repeat(400)}\`\`\``, { rows: 24 });
+  expect(lexed.calls).toBeLessThan(100);
 });

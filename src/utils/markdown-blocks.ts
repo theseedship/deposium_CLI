@@ -26,3 +26,37 @@ export function linkDefinitions(text: string): Record<string, string> {
   const { links } = marked.lexer(text);
   return Object.fromEntries(Object.entries(links).map(([name, link]) => [name, link.href]));
 }
+
+const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
+const LIST_ITEM = /^(?:\d{1,9}[.)]|[-*+])\s/;
+
+/**
+ * Follow an answer line by line, without analyzing it: true when the line may be the
+ * first one after a block. Only a hint of when to look, the lexer has the last word.
+ */
+export function createBlockEnds() {
+  let fence = '';
+  let closed = false;
+  let blank = false;
+  let list = false;
+  return (line: string): boolean => {
+    const text = line.trimEnd();
+    const [, marker = '', after = ''] = FENCE.exec(text) ?? [];
+    if (fence) {
+      closed = marker.startsWith(fence) && !after;
+      if (closed) fence = '';
+      return false;
+    }
+    if (!text) {
+      blank = true;
+      return false;
+    }
+    const item = LIST_ITEM.test(text);
+    const ended = closed || (blank && /^\S/.test(text) && !(list && item));
+    if (/^\S/.test(text)) list = item;
+    fence = marker;
+    closed = false;
+    blank = false;
+    return ended;
+  };
+}

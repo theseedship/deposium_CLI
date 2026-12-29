@@ -4,7 +4,7 @@ import type { ChatActivity } from './chat-activity';
 import { terminalText } from './terminal-text';
 import { renderMarkdownText } from './formatter';
 import { rowsOf } from './terminal-rows';
-import { linkDefinitions, markdownBlocks } from './markdown-blocks';
+import { createBlockEnds, linkDefinitions, markdownBlocks } from './markdown-blocks';
 
 /** Every form of a reference the server writes: `[📄 CITATION 7]`, `【CITATION : 7】`, … */
 const CITATION = /[[【]\s*(?:📄\s*)?CITATION\s*:?\s*(\d+(?:\s*,\s*\d+)*)\s*[\]】]/giu;
@@ -57,6 +57,8 @@ function createDraft() {
   let links = createLinks();
   let lines = 0;
   let nextLook = 0; // In a block taller than the screen, when to look for its end.
+  let blockEnds = createBlockEnds();
+  let current = ''; // The line being received.
 
   /** A resized terminal may have moved the lines, another message may sit below. */
   const canErase = (): boolean =>
@@ -110,9 +112,12 @@ function createDraft() {
     tall ||= !reachable(shown);
     // The lexer only runs at the end of a line, and close to the bottom. A very tall
     // block is looked at less and less often, or its analysis would cost its square.
+    current += line;
     if (!line.endsWith('\n')) return;
     lines++;
-    const due = tall ? lines >= nextLook : !reachable(`${shown}\n\n`);
+    const ended = blockEnds(current);
+    current = '';
+    const due = tall ? ended || lines >= nextLook : !reachable(`${shown}\n\n`);
     if (!due) return;
     settle(false);
     tall = !reachable(shown);
@@ -128,6 +133,8 @@ function createDraft() {
       links = createLinks();
       lines = 0;
       nextLook = 0;
+      blockEnds = createBlockEnds();
+      current = '';
       interrupted = false;
       width = process.stdout.columns ?? 0;
     },
