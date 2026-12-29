@@ -29,9 +29,16 @@ interface CompoundAIResult {
   reasoning?: string;
 }
 
-function renderMarkdownText(input: string): string {
-  const width = Math.max(20, Math.min(100, process.stdout.columns ?? 80));
+export function renderMarkdownText(input: string): string {
+  // A list item is indented after it is wrapped: leave it room before the edge.
+  const width = Math.max(20, Math.min(100, process.stdout.columns ?? 80) - 8);
   const renderer = new Marked(markedTerminal({ width, reflowText: true }), {
+    // marked-terminal leaves the text of a tight list as it is: its `**` stay, and the
+    // terminal cuts its long lines inside a word. A paragraph is styled and wrapped.
+    walkTokens(token) {
+      if (token.type !== 'list_item') return;
+      for (const part of token.tokens ?? []) if (part.type === 'text') part.type = 'paragraph';
+    },
     renderer: {
       // A clickable text would hide where it leads: always write the address.
       link({ href, tokens }) {

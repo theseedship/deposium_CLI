@@ -275,6 +275,7 @@ export async function runChatTurn(args: RunChatTurnArgs): Promise<string> {
     onError: (err) => {
       hadStreamError = true;
       activity.stop();
+      screen.interrupt();
       console.error(chalk.red('\n❌ ' + terminalText(err.message ?? err.error ?? 'Stream error')));
     },
   };

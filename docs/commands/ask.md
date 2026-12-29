@@ -44,6 +44,9 @@ The command exits with code 1, and prints nothing on stdout, when the answer is
 blocked, incomplete, or stops on a question (see `--on-ambiguous`; `dump` prints the
 question and exits with code 0). It never prints half an answer as if it were complete.
 
-In a terminal, the text output appears as it is written. In a file or a pipe, it is
-written once, in its final version. In both cases, a part of the answer can be on
-stdout when the server fails. The command then says so on stderr and exits with code 1.
+In a terminal, the text output appears as it is written, then is written again with its
+Markdown formatted and its references shortened to `[7]`. A long answer is formatted block
+by block as it arrives; only a single block taller than the screen stays as it came. In a
+file or a pipe, it is written once, in its final version. In both cases, a part of the
+answer can be on stdout when the server fails. The command then says so on stderr and
+exits with code 1.
