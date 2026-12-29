@@ -9,6 +9,15 @@ const text = (value: unknown) => terminalText(value).replace(/\s+/g, ' ').trim()
 const excerpt = (value: string, limit: number) =>
   value.length > limit ? value.slice(0, limit) + '…' : value;
 
+/** A passage cut from a web page starts with its doctype and page tags: not text to read. */
+const withoutPageTags = (value: string) =>
+  /^\s*<!doctype\b/i.test(value)
+    ? value.replace(/<!doctype[^>]*>|<\/?(?:html|head|body|meta|title|link)\b[^>]*>/gi, ' ')
+    : value;
+
+const passage = (value: unknown) =>
+  text(typeof value === 'string' ? withoutPageTags(value) : value);
+
 /** Render the observed search_hub business contract, without its duplicate document bodies or UI resource. */
 export function printSearchResult(value: unknown): boolean {
   if (!record(value) || !Array.isArray(value.documents)) return false;
@@ -30,7 +39,7 @@ export function printSearchResult(value: unknown): boolean {
         ? ` — p.${excerpt(text(String(page)), 30)}`
         : '';
     console.log(chalk.cyan(`\n[${index + 1}] ${excerpt(name, 160)}${pageLabel}`));
-    const content = text(raw.text) || text(raw.snippet) || text(raw.content);
+    const content = passage(raw.text) || passage(raw.snippet) || passage(raw.content);
     console.log(content ? excerpt(content, 600) : tr('No passage text supplied.'));
     if (typeof raw.file_id === 'string' || typeof raw.file_id === 'number')
       console.log(tr('File ID: {0}', excerpt(text(String(raw.file_id)), 120)));

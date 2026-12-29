@@ -1,3 +1,4 @@
+import { printSearchResult } from '../utils/search-output';
 import { afterEach, expect, test, vi } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import { stripVTControlCharacters } from 'node:util';
@@ -114,3 +115,20 @@ for (const kind of ['search', 'generic']) {
       expect(child.stdout.toString()).toContain('Large fields are abbreviated');
   });
 }
+
+test('a passage of a web page is shown without its doctype and page tags', () => {
+  const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+  const page =
+    '  <!DocType html>\n<html lang="fr"><head><meta charset="utf-8"><title>Bail</title></head><body>Préavis';
+  const value = {
+    returned_count: 2,
+    documents: [{ text: page }, { text: 'Write <html> first.' }],
+  };
+  printSearchResult(value);
+  const out = log.mock.calls.flat().join('\n');
+  expect(out).not.toMatch(/doctype|<head|<body|<meta|<title|html lang/i);
+  expect(out).toContain('Bail Préavis');
+  expect(out).toContain('Write <html> first.');
+  expect(value.documents[0].text).toBe(page);
+  log.mockRestore();
+});

@@ -32,12 +32,13 @@ deposium api-keys list --all            # revoked and expired keys too
 deposium api-keys list --format json    # every key, with its scopes
 ```
 
-| Rights shown          | Scopes of the key | What it can do                      |
-| --------------------- | ----------------- | ----------------------------------- |
-| read only             | `read`            | Search and ask questions            |
-| read and delete       | `read,delete`     | The same, and delete documents      |
-| read, send and delete | `read,write`      | Search, send and delete documents   |
-| full access           | `admin`           | All of it, and manage your API keys |
+| Rights shown          | Scopes of the key   | What it can do                      |
+| --------------------- | ------------------- | ----------------------------------- |
+| read only             | `read`              | Search and ask questions            |
+| read and delete       | `read,delete`       | The same, and delete documents      |
+| read and send         | `read,write`        | Search and send, delete no document |
+| read, send and delete | `read,write,delete` | Search, send and delete documents   |
+| full access           | `admin`             | All of it, and manage your API keys |
 
 The server only keeps the beginning of a key. If two of your keys start alike, the CLI says
 that yours is one of them.

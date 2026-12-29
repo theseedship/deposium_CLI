@@ -672,7 +672,6 @@
   "The server did not return the document count of this space.": "Le serveur n'a pas renvoyé le nombre de documents de cet espace.",
   "Answer blocked: {0}": "Réponse bloquée : {0}",
   "Answer blocked by the verification step.": "Réponse bloquée par l'étape de vérification.",
-  "The server needs a choice to answer. Make the question more precise, or use chat.": "Le serveur a besoin d'un choix pour répondre. Précisez la question, ou utilisez chat.",
   "The server did not finish an answer.": "Le serveur n'a pas terminé sa réponse.",
   "Indexed documents": "Documents indexés",
   "Indexed passages": "Passages indexés",
@@ -931,5 +930,16 @@
   "\n🛑 Stopped ({0}).": "\n🛑 Arrêté ({0}).",
   "The server did not confirm this action ({0}). It may be done all the same: check before you run it again.": "Le serveur n'a pas confirmé cette action ({0}). Elle a pu être faite quand même : vérifiez avant de la relancer.",
   "Unexpected answer from {0}{1}: this is not a Deposium server, or a proxy answered in its place. Check the server URL.": "Réponse inattendue de {0}{1} : ce n'est pas un serveur Deposium, ou un proxy a répondu à sa place. Vérifiez l'URL du serveur.",
-  "⚠️  The server advises to check this answer: see \"verification\".": "⚠️  Le serveur conseille de vérifier cette réponse : voir « verification »."
+  "⚠️  The server advises to check this answer: see \"verification\".": "⚠️  Le serveur conseille de vérifier cette réponse : voir « verification ».",
+  "The CLI starts with the {0} plan.": "Le CLI commence à l'offre {0}.",
+  "This feature starts with the {0} plan.": "Cette fonction commence à l'offre {0}.",
+  "Your plan does not include the CLI.": "Votre offre ne comprend pas le CLI.",
+  "Your plan does not include this feature.": "Votre offre ne comprend pas cette fonction.",
+  "Change plan: app.deposium.ai/billing": "Changer d'offre : app.deposium.ai/billing",
+  "read and send": "lire et envoyer",
+  "It can search and send documents, not delete any.": "Elle peut chercher et envoyer des documents, pas en supprimer.",
+  "This question asks to read all the documents. Run again with --on-ambiguous pick-first for a quick search that does not read them all, or run it in a terminal to confirm the full reading.": "Cette question demande de lire tous les documents. Relancez avec --on-ambiguous pick-first pour une recherche rapide, qui ne les lit pas tous, ou lancez-la dans un terminal pour confirmer la lecture complète.",
+  "The server asks whether it may search the web. Run again with --on-ambiguous pick-first to stay in your documents, or run it in a terminal to choose.": "Le serveur demande s'il peut chercher sur le web. Relancez avec --on-ambiguous pick-first pour rester sur vos documents, ou lancez la commande dans un terminal pour choisir.",
+  "The server needs a choice to continue. Run again with --on-ambiguous pick-first to take the default one, or run it in a terminal to choose.": "Le serveur a besoin d'un choix pour continuer. Relancez avec --on-ambiguous pick-first pour prendre le choix par défaut, ou lancez la commande dans un terminal pour choisir.",
+  "--on-ambiguous prompt cannot be used with JSON: the question would corrupt it.": "--on-ambiguous prompt est impossible en JSON : la question abîmerait la sortie."
 }

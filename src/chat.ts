@@ -304,28 +304,13 @@ export async function runChatTurn(args: RunChatTurnArgs): Promise<string> {
       activity.stop();
       const decision = await handleChatPrompt(prompt, args.onAmbiguous, args.prompter);
 
-      process.stdout.write(chalk.gray(tr('↪ Resuming ({0})\n', describeDecision(decision))));
+      process.stdout.write(chalk.gray(resumingLine(decision)));
       screen.waiting('Resuming request');
       // Each resume is a new stream; an earlier gate stream cannot attest
       // completion of its successor. EOF alone is not an answer receipt.
       streamDone = false;
 
-      if (prompt.correlation_id) {
-        await args.client.resumeAgent(args.streamUrl, prompt.correlation_id, decision, streamOpts);
-      } else {
-        const context: ChatPromptContext = {
-          original_query: args.message,
-          selected_value: decision.value ?? decision.values ?? '',
-          prompt_type: prompt.type,
-        };
-        await args.client.chatStream(args.streamUrl, args.message, {
-          ...streamOpts,
-          chatPromptContext: context,
-          // Honor a decline of the inline exhaustive-confirm gate — see
-          // resolveAnalysisEffort. undefined for every other inline gate.
-          analysisEffort: resolveAnalysisEffort(prompt, decision),
-        });
-      }
+      await resumeChatPrompt(args, prompt, decision, streamOpts);
     }
 
     activity.stop();
@@ -347,6 +332,62 @@ export async function runChatTurn(args: RunChatTurnArgs): Promise<string> {
     printChatVerification(verifications, args.verbose, !args.oneShot);
     args.onDetails?.({ citations: completed && !suppressResponse ? citations : [], verifications });
   }
+}
+
+export const resumingLine = (decision: AgentResumePayload): string =>
+  tr('↪ Resuming ({0})\n', describeDecision(decision));
+
+/** Send the decision back to the server that asked. */
+export async function resumeChatPrompt(
+  turn: {
+    client: Pick<MCPClient, 'chatStream' | 'resumeAgent'>;
+    streamUrl: string;
+    message: string;
+  },
+  prompt: SSEChatPrompt,
+  decision: AgentResumePayload,
+  streamOpts: ChatStreamOptions & { directMcp?: boolean; viaApp?: boolean }
+): Promise<void> {
+  const { client, streamUrl, message } = turn;
+  if (prompt.correlation_id) {
+    await client.resumeAgent(streamUrl, prompt.correlation_id, decision, streamOpts);
+    return;
+  }
+  const context: ChatPromptContext = {
+    original_query: message,
+    selected_value: decision.value ?? decision.values ?? '',
+    prompt_type: prompt.type,
+  };
+  await client.chatStream(streamUrl, message, {
+    ...streamOpts,
+    chatPromptContext: context,
+    // Honor a decline of the inline exhaustive-confirm gate — see
+    // resolveAnalysisEffort. undefined for every other inline gate.
+    analysisEffort: resolveAnalysisEffort(prompt, decision),
+  });
+}
+
+/** Why a turn stopped on a question, and how to run it again. */
+function pausedMessage(prompt: SSEChatPrompt): string {
+  if (prompt.waiting_for === 'exhaustive_confirm')
+    return tr(
+      'This question asks to read all the documents. Run again with --on-ambiguous pick-first for a quick search that does not read them all, or run it in a terminal to confirm the full reading.'
+    );
+  if (prompt.waiting_for === 'web_search_consent')
+    return tr(
+      'The server asks whether it may search the web. Run again with --on-ambiguous pick-first to stay in your documents, or run it in a terminal to choose.'
+    );
+  const waiting = prompt.waiting_for ?? prompt.type;
+  const hint = (prompt.config?.options ?? []).map((o) => o.value).join('|');
+  const trace = prompt.correlation_id ?? prompt.prompt_id;
+  const lines = [
+    tr(
+      'The server needs a choice to continue. Run again with --on-ambiguous pick-first to take the default one, or run it in a terminal to choose.'
+    ),
+    waiting && `Agent paused: waiting_for=${waiting}${hint ? ` [${hint}]` : ''}`,
+    trace && `Trace: ${trace}`,
+  ];
+  return terminalText(lines.filter(Boolean).join('\n'));
 }
 
 /**
@@ -386,20 +427,7 @@ export async function handleChatPrompt(
   mode: OnAmbiguousMode,
   prompter?: (p: SSEChatPrompt) => Promise<AgentResumePayload>
 ): Promise<AgentResumePayload> {
-  if (mode === 'fail') {
-    const hint =
-      prompt.type === 'choice'
-        ? (prompt.config?.options ?? []).map((o) => o.value).join('|')
-        : prompt.type;
-    // Inline gates carry no `correlation_id`; report `inline-gate`
-    // instead of `undefined` so downstream logs stay searchable.
-    const trace = prompt.correlation_id ?? `inline-gate (${prompt.prompt_id})`;
-    throw new Error(
-      `Agent paused: waiting_for=${prompt.waiting_for ?? prompt.type} [${hint}]\n` +
-        `--on-ambiguous=fail — exiting without a decision.\n` +
-        `Trace: ${trace}`
-    );
-  }
+  if (mode === 'fail') throw new Error(pausedMessage(prompt));
 
   if (mode === 'dump') {
     // Use write+callback rather than console.log+process.exit because

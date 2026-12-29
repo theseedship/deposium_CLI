@@ -163,6 +163,17 @@ describe('handleChatPrompt', () => {
     await expect(handleChatPrompt(prompt, 'fail')).rejects.toThrow(/intent_disambiguate/);
   });
 
+  test.each(['exhaustive_confirm', 'web_search_consent', 'something_new', undefined])(
+    'fail mode — a sentence for waiting_for=%s, never "undefined"',
+    async (waiting_for) => {
+      const { handleChatPrompt } = await import('../chat');
+      const prompt = { type: 'confirm', waiting_for } as never;
+      const message = await handleChatPrompt(prompt, 'fail').catch((e: Error) => e.message);
+      expect(message).toMatch(/--on-ambiguous pick-first/);
+      expect(message).not.toContain('undefined');
+    }
+  );
+
   test('dump mode — writes JSON to stdout then exits 0', async () => {
     const { handleChatPrompt } = await import('../chat');
     const prompt = makeChoicePrompt();

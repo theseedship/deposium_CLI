@@ -235,6 +235,18 @@ describe('command-helpers.ts', () => {
       expect(errorSpy).toHaveBeenCalledWith(expect.any(String), errorContent);
     });
 
+    test('on a failed request: prints the message alone, not the error object', async () => {
+      callTool.mockResolvedValue({
+        isError: true,
+        content: { message: 'Plan needed.', status: 403, requestId: 'req-1', code: 'X' },
+      });
+      await expect(runMcpTool(mockClient as never, 't', {}, { label: 'Search' })).rejects.toThrow(
+        'process.exit called'
+      );
+      expect(errorSpy).toHaveBeenCalledWith(expect.any(String), 'Plan needed.');
+      expect(exitSpy).toHaveBeenCalledWith(1);
+    });
+
     test('callTool rejection propagates to caller (no swallow, no exit)', async () => {
       // Network errors / connection refused / retry-exhausted come back as
       // a rejected promise from callTool. runMcpTool must NOT catch them
