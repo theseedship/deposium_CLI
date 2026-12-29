@@ -20,3 +20,9 @@ export function markdownBlocks(text: string): string[] {
   }
   return starts.map((start, i) => lines.slice(start, starts[i + 1]).join(''));
 }
+
+/** The addresses of the reference links (`[ref]: https://…`) that the text defines. */
+export function linkDefinitions(text: string): Record<string, string> {
+  const { links } = marked.lexer(text);
+  return Object.fromEntries(Object.entries(links).map(([name, link]) => [name, link.href]));
+}

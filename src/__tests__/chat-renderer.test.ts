@@ -1,7 +1,8 @@
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { stripVTControlCharacters } from 'node:util';
 import { createChatRenderer } from '../utils/chat-renderer';
 import { markdownBlocks } from '../utils/markdown-blocks';
+import { rowsOf } from '../utils/terminal-rows';
 
 const ANSWER =
   'The **notice** is three months [📄 CITATION 7].\n\n| Item | Value |\n| --- | --- |\n| Rent | 12 【CITATION : 2】 |';
@@ -12,7 +13,25 @@ const saved = ['isTTY', 'columns', 'rows'].map(
 const set = (key: string, value: unknown) =>
   Object.defineProperty(process.stdout, key, { configurable: true, writable: true, value });
 
+const lexed = vi.hoisted(() => ({ calls: 0 }));
+vi.mock('../utils/markdown-blocks', async (original) => {
+  const actual = await original<typeof import('../utils/markdown-blocks')>();
+  return {
+    ...actual,
+    markdownBlocks: (text: string) => {
+      lexed.calls++;
+      return actual.markdownBlocks(text);
+    },
+  };
+});
+
+// A `dumb` terminal is never rewritten: the tests must not depend on who runs them.
+beforeEach(() => {
+  vi.stubEnv('TERM', 'xterm-256color');
+});
+
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
   for (const [key, descriptor] of saved)
     if (descriptor) Object.defineProperty(process.stdout, key, descriptor);
@@ -203,4 +222,36 @@ test('styles a tight list and wraps it before the edge of the screen', () => {
   });
   // A word cut by the terminal would come back in two pieces.
   expect(shown.replace(/\s+/g, ' ')).toContain(`* Un ${item} * Deux [7] * Trois ${item}`);
+});
+
+const filler = 'text\n\n'.repeat(20);
+
+test.each([
+  [
+    'defined before',
+    `[doc]: https://example.com/lease\n\n${filler}Read [the lease][doc].\n\n${filler}end`,
+  ],
+  [
+    'defined after',
+    `Read [the lease][doc].\n\n${filler}[doc]: https://example.com/lease\n\n${filler}end`,
+  ],
+])('a link whose address is in another block keeps it: %s', (_name, answer) => {
+  const { shown } = play(answer, { rows: 12 });
+  expect(shown).toContain('https://example.com/lease');
+  if (_name === 'defined before') expect(shown).toContain('the lease (https://example.com/lease)');
+});
+
+test('a block far taller than the screen is not analyzed again at every line', () => {
+  lexed.calls = 0;
+  const { shown } = play(`\`\`\`\n${'code\n'.repeat(600)}\`\`\`\n\n**after**`, { rows: 20 });
+  expect(lexed.calls).toBeLessThan(90);
+  expect(shown).toMatch(/```\n\nafter$/);
+});
+
+test('an emoji with a variation selector takes one cell or two, according to the terminal', () => {
+  expect(rowsOf('ab❤️', 8)).toBe(1);
+  expect(rowsOf(`${'❤️'.repeat(6)}`, 8)).toBeUndefined();
+  // The two readings do not give the same rows: nothing is erased.
+  expect(play(`**a** ${'☀️'.repeat(8)}`, { columns: 20 }).output).not.toContain('\u001b[J');
+  expect(play('**a** ✈️', { columns: 20 }).output).toContain('\u001b[J');
 });
