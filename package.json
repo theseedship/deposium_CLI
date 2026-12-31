@@ -100,7 +100,7 @@
   },
   "overrides": {
     "cross-spawn": "^7.1.2",
-    "minimatch": "^11.0.11",
+    "minimatch": "^11.0.31",
     "rollup": ">=4.59.0"
   },
   "lint-staged": {
